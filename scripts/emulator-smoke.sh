@@ -28,6 +28,42 @@ adb exec-out screencap -p > emulator-results/appearance.png
 adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/appearance.xml
 grep -q 'Wygląd' emulator-results/appearance.xml
+tap_text() {
+  adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+  adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-ui.xml >/dev/null
+  coords=$(python3 - "$1" <<'PY'
+import re,sys,xml.etree.ElementTree as ET
+for n in ET.parse('/tmp/h3lm-ui.xml').iter('node'):
+    if (n.get('text') or '').casefold()==sys.argv[1].casefold() or (n.get('content-desc') or '').casefold()==sys.argv[1].casefold():
+        x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
+        print((x1+x2)//2,(y1+y2)//2);break
+else: sys.exit(1)
+PY
+)
+  adb shell input tap $coords
+  sleep 3
+}
+for item in "Blue Precision:1" "Emerald:2" "Amber:3" "Carbon:4" "Red Precision:0"; do
+  name="${item%:*}"
+  idx="${item#*:}"
+  tap_text "$name"
+  adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q "name=\"theme\" value=\"$idx\""
+  adb exec-out screencap -p > "emulator-results/theme-$idx.png"
+done
+tap_text "Custom"
+tap_text "Zastosuj"
+adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q 'name="theme" value="5"'
+adb exec-out screencap -p > emulator-results/theme-5.png
+tap_text "Red Precision"
+tap_text "Dzienny"
+adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q '<string name="appearance">Dzienny</string>'
+adb exec-out screencap -p > emulator-results/day.png
+tap_text "Nocny"
+adb shell am force-stop com.h3lm.car
+adb shell am start -W -n com.h3lm.car/.MainActivity
+sleep 4
+adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q '<string name="appearance">Nocny</string>'
+adb exec-out screencap -p > emulator-results/restart.png
 adb logcat -d -s AndroidRuntime:E > emulator-results/android-runtime.txt
 if grep -q 'Process: com.h3lm.car' emulator-results/android-runtime.txt; then
   echo "H3LM crashed during smoke test"

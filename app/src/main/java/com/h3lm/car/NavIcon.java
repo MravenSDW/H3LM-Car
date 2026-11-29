@@ -20,6 +20,9 @@ final class NavIcon extends View{
             case "Muzyka":line(c,9,18,9,6,21,3,21,15);line(c,9,10,21,7);c.drawOval(3,16,9,21,p);c.drawOval(15,13,21,18,p);break;
             case "Aplikacje":for(int x=3;x<=14;x+=11)for(int y=3;y<=14;y+=11)c.drawRoundRect(x,y,x+7,y+7,1,1,p);break;
             case "Garaż":line(c,3,12,6,6,18,6,21,12,21,19,18,19,18,16,6,16,6,19,3,19,3,12,21,12);line(c,6,14,8,14);line(c,16,14,18,14);break;
+            case "Wygląd":c.drawRoundRect(3,4,21,20,2,2,p);c.drawCircle(8,9,1.8f,p);line(c,4,18,10,12,14,16,18,11,21,15);break;
+            case "Dashboard":c.drawArc(3,3,21,21,155,230,false,p);line(c,12,12,17,7);c.drawCircle(12,12,1,p);line(c,4,19,20,19);break;
+            case "Warstwy":line(c,12,3,22,8,12,13,2,8,12,3);line(c,2,12,12,17,22,12);line(c,2,16,12,21,22,16);break;
             default:c.drawCircle(12,12,4,p);for(int i=0;i<8;i++){c.save();c.rotate(i*45,12,12);line(c,10,3,10,1,14,1,14,3);line(c,10,3,7,4);c.restore();}c.drawCircle(12,12,9,p);break;
         }c.restore();
     }
