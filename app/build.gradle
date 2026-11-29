@@ -10,6 +10,7 @@ android {
         versionName '0.8.0'
     }
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
@@ -31,6 +32,7 @@ android {
     }
 }
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'org.maplibre.gl:android-sdk:11.11.0'
     implementation 'com.google.android.libraries.navigation:navigation:7.6.0'
 }
