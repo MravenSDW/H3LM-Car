@@ -13,5 +13,21 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // CI uses a persistent, owner-managed keystore when configured.
+    // A temporary development certificate is only a fallback.
+    def signingPath = System.getenv('H3LM_SIGNING_FILE')
+    if (signingPath) {
+        signingConfigs {
+            stable {
+                storeFile file(signingPath)
+                storePassword System.getenv('H3LM_SIGNING_PASSWORD')
+                keyAlias System.getenv('H3LM_SIGNING_ALIAS') ?: 'h3lm'
+                keyPassword System.getenv('H3LM_SIGNING_KEY_PASSWORD') ?: System.getenv('H3LM_SIGNING_PASSWORD')
+            }
+        }
+        buildTypes {
+            debug { signingConfig signingConfigs.stable }
+        }
+    }
 }
 dependencies { implementation 'org.maplibre.gl:android-sdk:11.11.0' }
