@@ -4,7 +4,7 @@
 
 - Podgląd interfejsu: https://h3lm-car-preview.cherishedpigeon4.chatgpt.site (symulacja wizualna, nie odczytuje GPS ani aktywnych sesji).
 - GitHub Actions: po kompilacji i lint uruchamia emulator Androida 14, instaluje APK i zachowuje zrzut oraz logi.
-- Stały podpis: właściciel repozytorium przechowuje klucz PKCS12 poza repozytorium i dodaje GitHub Actions secrets: H3LM_SIGNING_B64 (base64 pliku), H3LM_SIGNING_PASSWORD, H3LM_SIGNING_ALIAS (domyślnie h3lm), opcjonalnie H3LM_SIGNING_KEY_PASSWORD. Bez nich build jest podpisany tymczasowym kluczem debug. Po przejściu na stały podpis może być potrzebna jedna reinstalacja; wszystkie następne wersje z tym samym kluczem mogą być aktualizowane.
+- Stały podpis: właściciel repozytorium przechowuje klucz PKCS12 poza repozytorium i dodaje GitHub Actions secrets: H3LM_SIGNING_B64 (base64 pliku), H3LM_SIGNING_PASSWORD, H3LM_SIGNING_ALIAS (domyślnie h3lm), opcjonalnie H3LM_SIGNING_KEY_PASSWORD. Od wersji 0.9.0 podpisany APK powstaje tylko na gałęzi wydania z kluczem zgodnym z przypiętym certyfikatem SHA-1 `89:F1:95:B8:0E:5F:01:CD:07:CB:88:33:A8:2C:3E:31:50:BF:6A:FA`. Bez klucza CI sprawdza kompilację bez podpisu i nie udostępnia APK. Jednorazowa reinstalacja z 0.8.0 jest konieczna; najpierw wyeksportuj dostępne ustawienia. Kolejne wersje z tym samym podpisem i rosnącym versionCode instalują się jako aktualizacje.
 
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
