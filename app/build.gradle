@@ -6,8 +6,8 @@ android {
         applicationId 'com.h3lm.car'
         minSdk 26
         targetSdk 36
-        versionCode 9
-        versionName '0.8.0'
+        versionCode 10
+        versionName '0.9.0'
     }
     compileOptions {
         coreLibraryDesugaringEnabled true
@@ -29,6 +29,10 @@ android {
         buildTypes {
             debug { signingConfig signingConfigs.stable }
         }
+    }
+    // CI verification without the original key must never create a new debug key.
+    if (System.getenv('H3LM_UNSIGNED_CHECK') == 'true') {
+        buildTypes { debug { signingConfig null } }
     }
 }
 dependencies {

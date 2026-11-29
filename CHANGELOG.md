@@ -1,5 +1,16 @@
 # H3LM Car
 
+## 0.9.0 — UI refinement (release blocked pending original signer)
+
+- Responsive landscape dimensions and adaptive labels; symmetric settings cards.
+- Garage now has separate Vehicle and Service tabs, with a 1645×956 transparent blue Octavia illustration and unchanged service records/profile.
+- Animated digital segmented GPS gauge, alternate styles retained, road-limit display retained.
+- Larger album artwork, smooth color-derived ambient backdrop, thinner tabs and unframed transport icons.
+- Google Navigation uses the SDK's tilted follow-camera during guidance; duplicate recenter controls disabled and connection status exposed. Actual Google service still needs device authorization.
+- Installed-app grid stays 6×2 with larger original icons, adaptive multi-line captions, swipe pages and compact indicators.
+- No package, preference schema or credential-store changes; existing data is retained if Android accepts the update.
+- **Release gate:** only a key matching 0.8.0 SHA-1 68:87:27:5F:2A:62:9F:0A:88:FF:12:2F:CB:A8:47:E9:06:44:A2:F9 is accepted. Without it CI only builds unsigned for internal verification, never creates or uploads a replacement signed APK. No GitHub release is published.
+
 ## 0.8.0 — premium native UI and service integrations
 
 - Actual Android layouts: ambient theme-colored wave, gradient cards, rounded rail selection, status indicators, settings landing grid, twelve larger installed-app icons with swipe pages and compact page indicator.

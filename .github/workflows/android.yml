@@ -3,6 +3,8 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      can_sign: ${{ steps.signing.outputs.can_sign }}
     permissions:
       contents: read
     steps:
@@ -14,7 +16,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Verify layout geometry at seven landscape resolutions
+        run: |
+          mkdir -p "$RUNNER_TEMP/h3lm-layout"
+          javac -d "$RUNNER_TEMP/h3lm-layout" app/src/main/java/com/h3lm/car/LayoutMetrics.java scripts/LayoutMetricsTest.java
+          java -cp "$RUNNER_TEMP/h3lm-layout" com.h3lm.car.LayoutMetricsTest
       - name: Configure stable signing if available
+        id: signing
         env:
           H3LM_SIGNING_B64: ${{ secrets.H3LM_SIGNING_B64 }}
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
@@ -25,21 +33,42 @@ jobs:
             test -n "$H3LM_SIGNING_PASSWORD"
             umask 077
             printf '%s' "$H3LM_SIGNING_B64" | base64 --decode > "$RUNNER_TEMP/h3lm-signing.p12"
+            cert=$(keytool -exportcert -keystore "$RUNNER_TEMP/h3lm-signing.p12" -storepass:env H3LM_SIGNING_PASSWORD -alias "${H3LM_SIGNING_ALIAS:-h3lm}" | openssl dgst -sha1 -r | awk '{print toupper($1)}')
+            if [ "$cert" != "6887275F2A629F0A88FF122FCBA847E90644A2F9" ]; then
+              echo "::error::Signing certificate does not match installed 0.8.0. No APK will be issued."
+              exit 1
+            fi
             echo "H3LM_SIGNING_FILE=$RUNNER_TEMP/h3lm-signing.p12" >> "$GITHUB_ENV"
+            echo "can_sign=true" >> "$GITHUB_OUTPUT"
             echo "Stable signing enabled."
           else
-            echo "::warning::Stable signing is not configured; APK uses a temporary debug certificate."
+            echo "can_sign=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Original signing key is unavailable. Performing unsigned verification only; no APK artifact or release."
           fi
+      - name: Unsigned code and build verification
+        if: steps.signing.outputs.can_sign == 'false'
+        env:
+          H3LM_UNSIGNED_CHECK: 'true'
+        run: gradle :app:assembleDebug :app:lintDebug
       - run: gradle :app:assembleDebug
+        if: steps.signing.outputs.can_sign == 'true'
         env:
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
           H3LM_SIGNING_ALIAS: ${{ secrets.H3LM_SIGNING_ALIAS }}
           H3LM_SIGNING_KEY_PASSWORD: ${{ secrets.H3LM_SIGNING_KEY_PASSWORD }}
+      - name: Verify APK signer against installed 0.8.0 certificate
+        if: steps.signing.outputs.can_sign == 'true'
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$signer"
+          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i 'Signer #1 certificate SHA-1 digest: 6887275f2a629f0a88ff122fcba847e90644a2f9'
       - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.can_sign == 'true'
         with:
           name: H3LM-Car-debug
           path: app/build/outputs/apk/debug/app-debug.apk
       - run: gradle :app:lintDebug
+        if: steps.signing.outputs.can_sign == 'true'
         env:
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
           H3LM_SIGNING_ALIAS: ${{ secrets.H3LM_SIGNING_ALIAS }}
@@ -47,11 +76,10 @@ jobs:
       - name: Remove runner signing file
         if: always()
         run: |
-          if [ -n "${H3LM_SIGNING_FILE:-}" ]; then
-            rm -f -- "$RUNNER_TEMP/h3lm-signing.p12"
-          fi
+          rm -f -- "$RUNNER_TEMP/h3lm-signing.p12"
   emulator:
     needs: build
+    if: needs.build.outputs.can_sign == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
