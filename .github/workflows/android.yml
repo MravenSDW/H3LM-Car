@@ -57,32 +57,33 @@ jobs:
           H3LM_UNSIGNED_CHECK: 'true'
         run: gradle :app:assembleDebug :app:lintDebug
       - run: |
-          export H3LM_SIGNING_PASSWORD="$(printf '%s' "$H3LM_SIGNING_PASSWORD" | tr -d '\r\n')"
-          gradle :app:assembleDebug
+          unset H3LM_SIGNING_FILE
+          H3LM_UNSIGNED_CHECK=true gradle :app:assembleDebug :app:lintDebug
+        if: steps.signing.outputs.can_sign == 'true'
+      - name: Sign APK explicitly and verify persistent H3LM certificate
         if: steps.signing.outputs.can_sign == 'true'
         env:
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
           H3LM_SIGNING_ALIAS: ${{ secrets.H3LM_SIGNING_ALIAS }}
           H3LM_SIGNING_KEY_PASSWORD: ${{ secrets.H3LM_SIGNING_KEY_PASSWORD }}
-      - name: Verify APK signer against persistent H3LM certificate
-        if: steps.signing.outputs.can_sign == 'true'
         run: |
+          set -o pipefail
+          export H3LM_SIGNING_PASSWORD="$(printf '%s' "$H3LM_SIGNING_PASSWORD" | tr -d '\r\n')"
+          export H3LM_SIGNING_KEY_PASSWORD="${H3LM_SIGNING_KEY_PASSWORD:-$H3LM_SIGNING_PASSWORD}"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -n "$signer"
-          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i 'Signer #1 certificate SHA-1 digest: 89f195b80e5f01cd07cb8833a82c3e3150bf6afa'
+          apk_dir=app/build/outputs/apk/debug
+          unsigned=$(find "$apk_dir" -maxdepth 1 -name '*.apk' -type f)
+          test -f "$unsigned"
+          "$signer" sign --ks "$H3LM_SIGNING_FILE" --ks-key-alias "${H3LM_SIGNING_ALIAS:-h3lm}" --ks-pass env:H3LM_SIGNING_PASSWORD --key-pass env:H3LM_SIGNING_KEY_PASSWORD --out "$RUNNER_TEMP/H3LM-Car-signed.apk" "$unsigned"
+          "$signer" verify --verbose --print-certs "$RUNNER_TEMP/H3LM-Car-signed.apk" | tee "$RUNNER_TEMP/h3lm-certificate.txt"
+          grep -Fi 'b11ebbc7a7359f5a411b46d49784e89f66708e2ee3eb928c9d23f7d476568a57' "$RUNNER_TEMP/h3lm-certificate.txt"
+          mv "$RUNNER_TEMP/H3LM-Car-signed.apk" "$apk_dir/app-debug.apk"
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.can_sign == 'true'
         with:
           name: H3LM-Car-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - run: |
-          export H3LM_SIGNING_PASSWORD="$(printf '%s' "$H3LM_SIGNING_PASSWORD" | tr -d '\r\n')"
-          gradle :app:lintDebug
-        if: steps.signing.outputs.can_sign == 'true'
-        env:
-          H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
-          H3LM_SIGNING_ALIAS: ${{ secrets.H3LM_SIGNING_ALIAS }}
-          H3LM_SIGNING_KEY_PASSWORD: ${{ secrets.H3LM_SIGNING_KEY_PASSWORD }}
       - name: Remove runner signing file
         if: always()
         run: |
