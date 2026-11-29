@@ -3,14 +3,18 @@
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
 
-## Wersja 0.1.0 — fundament
+## Wersja 0.2.0 — wersja do testów na radiu
 
 - Dashboard 60/40 z zapisywanymi proporcjami.
 - Interaktywna mapa MapLibre i OpenFreeMap, jasny/ciemny motyw.
 - GPS: prędkość rzeczywista, dokładność oraz centrowanie mapy. Brak sygnału nie jest zastępowany fikcyjną wartością.
 - Multimedia przez Android MediaSession: tytuł, artysta, play/pause, następny/poprzedni.
 - Lista zainstalowanych aplikacji, ustawienia oraz możliwość wybrania H3LM jako ekranu HOME.
-- Wyszukiwanie miejsc przekazuje zapytanie do zewnętrznej nawigacji przez intent geo.
+- Wyszukiwanie miejsc przez Android Geocoder, z możliwością otwarcia zewnętrznej nawigacji.
+- Opcjonalny podgląd trasy OSRM po potwierdzeniu wysłania pozycji i celu (serwer demonstracyjny, nie nawigacja na żywo).
+- Okładki i osobny widok multimediów; opcjonalna pogoda Open-Meteo; profil pojazdu i dziennik serwisowy przechowywany lokalnie.
+- Presety proporcji Dashboardu i przełączniki widgetów.
+- Skróty Spotify i konfigurowalny skrót natywnej aplikacji radia, przypinanie ulubionych aplikacji, jasność ekranu H3LM.
 
 ## Uruchomienie
 
@@ -25,7 +29,17 @@ Do multimediów należy nadać aplikacji dostęp do powiadomień, a do GPS dost�
 
 ## Kolejne etapy
 
-Wbudowane wyszukiwanie i prowadzenie po trasie, ograniczenia prędkości z wiarygodnego źródła, album art,
-integracje radia zależne od modelu jednostki oraz edytor widgetów. Nie są częścią tej wersji.
+Prowadzenie po trasie w aplikacji, ograniczenia prędkości z wiarygodnego źródła,
+integracje fabrycznego radia zależne od modelu jednostki oraz pełny edytor drag & drop widgetów wymagają dalszej implementacji.
 Mapa wymaga połączenia sieciowego. Test na fizycznym radiu jest konieczny przed użyciem podczas jazdy.
 Kod został napisany niezależnie; nie zawiera APK ani zasobów Car Nebula.
+
+## Test na Junsun (na postoju)
+
+1. Zainstaluj debug APK i uruchom jako zwykłą aplikację przed wyborem ekranu HOME.
+2. Sprawdź mapę, zmianę motywu, zoom i dostęp GPS.
+3. Przyznaj dostęp multimedialny w ustawieniach H3LM, włącz Spotify i sprawdź sterowanie oraz okładkę.
+4. Przypisz fabryczne radio w System → Wybierz aplikację radia, sprawdź skrót.
+5. Sprawdź zmianę układu, jasność, pogodę, listę aplikacji i zapis wpisu w Garażu.
+6. Sprawdź wyszukiwanie, podgląd trasy i przejście do właściwej nawigacji.
+7. Dopiero po sprawdzeniu wybierz H3LM jako ekran główny; w razie problemów wróć do fabrycznego launchera z ustawień Android.
