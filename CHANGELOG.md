@@ -1,5 +1,15 @@
 # H3LM Car
 
+## 0.9.2 — integrated destination search and Spotify library polish
+
+- Replace system search dialogs with an in-launcher panel: Places API (New) suggestions, address fallback, user-defined Home/Work, local query history, keyboard and voice search when installed.
+- Keep searches and route selection inside H3LM; no automatic diversion to external search apps. Google account history is not imported.
+- Distinguish saved albums from albums derived from liked tracks when no albums have been saved.
+- Respect Spotify's development-mode playlist item restrictions with a clear explanation and a single direct Spotify fallback action. Keep supported collection playback.
+- Unified library background, compact track rows, artwork, duration, now-playing highlight and three-dot actions; album and playlist grid.
+- Ambient only in player and dashboard, blended across the body with reduced saturation and edge fade.
+- Preserve permanent signing and verify upgrading from 0.9.1 with existing data.
+
 ## 0.9.1 — navigation, multimedia and garage feedback
 
 - Cancel active and pending Google routes directly; compact dashboard ETA, unobstructed SDK maneuver header, and translucent map controls.

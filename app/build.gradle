@@ -6,8 +6,8 @@ android {
         applicationId 'com.h3lm.car'
         minSdk 26
         targetSdk 36
-        versionCode 11
-        versionName '0.9.1'
+        versionCode 12
+        versionName '0.9.2'
     }
     compileOptions {
         coreLibraryDesugaringEnabled true
@@ -39,4 +39,7 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     implementation 'org.maplibre.gl:android-sdk:11.11.0'
     implementation 'com.google.android.libraries.navigation:navigation:7.6.0'
+    implementation('com.google.android.libraries.places:places:5.3.0') {
+        exclude group: 'com.google.android.gms', module: 'play-services-maps'
+    }
 }

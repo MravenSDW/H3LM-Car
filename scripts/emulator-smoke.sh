@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=11' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=12' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -27,6 +27,16 @@ adb exec-out screencap -p > emulator-results/dashboard.png
 adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/dashboard.xml
 grep -q 'com.h3lm.car' emulator-results/dashboard.xml
+adb shell input tap 240 86
+sleep 2
+adb exec-out screencap -p > emulator-results/place-search.png
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/place-search.xml
+grep -q 'Szukaj adresu lub miejsca' emulator-results/place-search.xml
+adb shell input keyevent 4
+sleep 1
+adb shell input keyevent 4
+sleep 1
 for entry in "navigation:212" "media:325" "apps:438" "garage:551" "settings:664"; do
   name="${entry%:*}"
   y="${entry#*:}"
