@@ -4,7 +4,22 @@ mkdir -p emulator-results
 adb shell wm size 1536x720
 adb shell wm density 180
 adb shell settings put secure immersive_mode_confirmations confirmed
+if [[ -f previous/app-debug.apk ]]; then
+  adb install -g previous/app-debug.apk
+  adb shell am start -W -n com.h3lm.car/.MainActivity
+  sleep 3
+  adb shell am force-stop com.h3lm.car
+  adb shell 'run-as com.h3lm.car mkdir -p shared_prefs'
+  printf '%s' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><int name="theme" value="2"/><string name="car">Upgrade test profile</string><int name="odometer" value="12345"/><string name="appearance">Nocny</string></map>' | adb shell 'run-as com.h3lm.car tee shared_prefs/h3lm.xml >/dev/null'
+fi
 adb install -r -g apk/app-debug.apk
+if [[ -f previous/app-debug.apk ]]; then
+  adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml > emulator-results/upgrade-prefs.xml
+  grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
+  grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
+  grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=11' > emulator-results/upgrade-version.txt
+fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
 adb shell pidof com.h3lm.car

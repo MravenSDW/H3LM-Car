@@ -95,12 +95,20 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: H3LM-Car-debug
           path: apk
+      - name: Download previous permanent-signed 0.9.0 for upgrade verification
+        uses: actions/download-artifact@v4
+        with:
+          name: H3LM-Car-debug
+          path: previous
+          run-id: 46298282654
+          github-token: ${{ github.token }}
       - name: Enable KVM
         run: |
           sudo tee /etc/udev/rules.d/99-kvm4all.rules <<'EOF'

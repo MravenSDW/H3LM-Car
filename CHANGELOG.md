@@ -1,5 +1,15 @@
 # H3LM Car
 
+## 0.9.1 — navigation, multimedia and garage feedback
+
+- Cancel active and pending Google routes directly; compact dashboard ETA, unobstructed SDK maneuver header, and translucent map controls.
+- Restore last known GPS camera position and recenter at useful zoom; retain the selected map theme.
+- Album-derived ambient wash in both the dashboard and fullscreen player; no separate rectangular backdrop or launcher wave under the player.
+- Spotify's refresh session is encrypted with Android Keystore and restored after app restart. Albums and playlists use artwork grids, tracks use compact lists, and pages load as the user scrolls. Open playlists in Spotify if the API does not permit access to their items.
+- Six selectable app-page transitions, preview and compact page count.
+- New bright blue Octavia cutout and editable Dutch plate drawn from local vehicle profile.
+- Keep package com.h3lm.car and the pinned permanent signing certificate. Upgrade from 0.9.0 without removing app data.
+
 ## 0.9.0 — UI refinement and persistent signing transition
 
 - Responsive landscape dimensions and adaptive labels; symmetric settings cards.
