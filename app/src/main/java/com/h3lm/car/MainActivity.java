@@ -39,6 +39,13 @@ public class MainActivity extends Activity implements LocationListener {
     private TextView dashClock,dashWeather,dashTrip,tripDistance,tripTime,tripAverage,shuffle,repeat,queueButton;
     private String queueSignature="";
     private String preferredMedia="";
+    private final LinearLayout[] sourceTiles=new LinearLayout[5];
+    private final String[] SOURCE_NAMES={"Spotify","YT Music","Bluetooth","Radio","Lokalne"};
+    private String artworkKey="";
+    private int selectedSource=-1;
+    private android.graphics.drawable.Drawable albumBackdrop;
+    private LinearLayout timesRow;
+    private View mediaSpacerA,mediaSpacerB;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root, rail, body, status, dash, right, drive, mediaCard;
     private FrameLayout screen, mapFrame;
@@ -157,19 +164,20 @@ public class MainActivity extends Activity implements LocationListener {
         mediaBody=row();mediaBody.setGravity(Gravity.CENTER_VERTICAL);l.addView(mediaBody,new LinearLayout.LayoutParams(-1,0,1));
         cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setImageResource(R.drawable.brand);cover.setBackground(bg(BG,6));cover.setClipToOutline(true);mediaBody.addView(cover,new LinearLayout.LayoutParams(d(66),d(66)));gap(mediaBody,10);
         metadata=col();metadata.setGravity(Gravity.CENTER_VERTICAL);mediaBody.addView(metadata,new LinearLayout.LayoutParams(0,-1,1));
-        sources=row();String[] sourceNames={"Spotify","YT Music","Bluetooth","Radio","Lokalne"};for(int i=0;i<sourceNames.length;i++){final int idx=i;TextView source=button(sourceNames[i],()->selectSource(idx));source.setTextSize(11);source.setPadding(d(5),0,d(5),0);sources.addView(source,new LinearLayout.LayoutParams(0,d(34),1));if(i<4)gap(sources,4);}metadata.addView(sources);sources.setVisibility(View.GONE);
         title=text("Brak odtwarzania",16,WHITE,true);title.setMaxLines(2);metadata.addView(title);
         artist=text("Wybierz źródło dźwięku",12,MUTED,false);artist.setSingleLine(true);artist.setEllipsize(android.text.TextUtils.TruncateAt.END);metadata.addView(artist);
+        sources=row();for(int i=0;i<SOURCE_NAMES.length;i++){final int idx=i;LinearLayout tile=row();tile.setGravity(Gravity.CENTER);tile.setPadding(d(4),0,d(4),0);tile.setBackground(outline(Color.TRANSPARENT,7,BORDER));tile.setContentDescription(SOURCE_NAMES[i]);tile.setOnClickListener(v->selectSource(idx));sourceTiles[i]=tile;ImageView icon=new ImageView(this);icon.setImageDrawable(sourceIcon(i));icon.setScaleType(ImageView.ScaleType.FIT_CENTER);tile.addView(icon,new LinearLayout.LayoutParams(d(14),d(14)));gap(tile,3);TextView caption=text(SOURCE_NAMES[i],10,WHITE,false);caption.setSingleLine();caption.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(caption);sources.addView(tile,new LinearLayout.LayoutParams(0,d(30),1));if(i<4)gap(sources,4);}metadata.addView(sources);sources.setVisibility(View.GONE);
         progress=new SeekBar(this);progress.setMax(1000);progress.setPadding(0,0,0,0);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(WHITE));metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(22)));
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){}public void onStartTrackingTouch(SeekBar s){seeking=true;}public void onStopTrackingTouch(SeekBar s){seeking=false;try{if(media!=null&&media.getMetadata()!=null&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_SEEK_TO)!=0)media.getTransportControls().seekTo(media.getMetadata().getLong(MediaMetadata.METADATA_KEY_DURATION)*s.getProgress()/1000);}catch(Exception ignored){}}});
-        LinearLayout times=row();elapsed=text("—",10,MUTED,false);duration=text("—",10,MUTED,false);times.addView(elapsed,new LinearLayout.LayoutParams(0,-2,1));times.addView(duration);metadata.addView(times);
+        timesRow=row();elapsed=text("—",10,MUTED,false);duration=text("—",10,MUTED,false);timesRow.addView(elapsed,new LinearLayout.LayoutParams(0,-2,1));timesRow.addView(duration);metadata.addView(timesRow);
         controls=row();controls.setGravity(Gravity.CENTER);l.addView(controls,new LinearLayout.LayoutParams(-1,d(46)));
-        shuffle=button("⇄",()->customMediaAction("shuffle"));shuffle.setContentDescription("Losowo");controls.addView(shuffle,new LinearLayout.LayoutParams(d(38),d(38)));
-        for(int i=0;i<3;i++){final int action=i;TextView b=button(new String[]{"◀▏","▶","▏▶"}[i],()->transport(action));b.setTextSize(18);b.setBackground(i==1?bg(RED,30):bg(Color.TRANSPARENT,6));controls.addView(b,new LinearLayout.LayoutParams(d(46),d(42)));if(i==1)play=b;if(i<2)gap(controls,12);}
-        repeat=button("↻",()->customMediaAction("repeat"));repeat.setContentDescription("Powtarzaj");controls.addView(repeat,new LinearLayout.LayoutParams(d(38),d(38)));
-        queueButton=button("☰",()->{queueOpen=!queueOpen;show("Muzyka");});queueButton.setContentDescription("Kolejka");controls.addView(queueButton,new LinearLayout.LayoutParams(d(38),d(38)));
+        shuffle=glyph("shuffle","Losowo",()->customMediaAction("shuffle"),false);controls.addView(shuffle,new LinearLayout.LayoutParams(d(38),d(38)));
+        for(int i=0;i<3;i++){final int action=i;TextView b=glyph(new String[]{"prev","play","next"}[i],new String[]{"Poprzedni","Odtwórz / pauza","Następny"}[i],()->transport(action),i==1);controls.addView(b,new LinearLayout.LayoutParams(d(46),d(42)));if(i==1)play=b;}
+        repeat=glyph("repeat","Powtarzaj",()->customMediaAction("repeat"),false);controls.addView(repeat,new LinearLayout.LayoutParams(d(38),d(38)));
+        queueButton=glyph("queue","Kolejka",()->{queueOpen=!queueOpen;show("Muzyka");},false);controls.addView(queueButton,new LinearLayout.LayoutParams(d(38),d(38)));
         return l;
     }
+    private TextView glyph(String key,String label,Runnable action,boolean main){MediaGlyph g=new MediaGlyph(this,key,main?Color.WHITE:WHITE);g.setContentDescription(label);g.setBackground(main?bg(RED,60):bg(Color.TRANSPARENT,6));g.setOnClickListener(v->action.run());return g;}
     private void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
     private void weighted(LinearLayout parent,View v,float weight){detach(v);parent.addView(v,parent.getOrientation()==LinearLayout.HORIZONTAL?new LinearLayout.LayoutParams(0,-1,weight):new LinearLayout.LayoutParams(-1,0,weight));v.setVisibility(View.VISIBLE);}
     private LinearLayout extraWidget(String label,TextView value,Runnable action){
@@ -191,7 +199,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void arrange(String name){
         detach(mapFrame);detach(mediaCard);detach(drive);dash.removeAllViews();right.removeAllViews();dash.setOrientation(LinearLayout.HORIZONTAL);dashClock=null;dashWeather=null;dashTrip=null;queuePanel=null;queueSignature="";
         if(name.equals("Mapa")){weighted(dash,mapFrame,1);return;}
-        if(name.equals("Muzyka")){weighted(dash,mediaCard,queueOpen?73:100);if(queueOpen){gap(dash,7);queuePanel=col();queuePanel.setPadding(d(8),d(8),d(8),d(8));queuePanel.setBackground(outline(CARD,6,BORDER));weighted(dash,queuePanel,27);renderQueue();}return;}
+        if(name.equals("Muzyka")){weighted(dash,mediaCard,queueOpen?72:100);if(queueOpen){View separator=new View(this);separator.setBackgroundColor(BORDER);dash.addView(separator,new LinearLayout.LayoutParams(d(1),-1));queuePanel=col();queuePanel.setPadding(d(9),d(7),d(8),d(7));queuePanel.setBackgroundColor(BG);weighted(dash,queuePanel,28);renderQueue();}return;}
         if(!name.equals("Start"))return;
         String preset=prefs.getString("preset","Navigation");
         String primary=preset.equals("Digital Cockpit")?"carWidget":preset.equals("Media Focus")?"mediaWidget":"mapWidget";
@@ -212,15 +220,26 @@ public class MainActivity extends Activity implements LocationListener {
         dash.setVisibility((name.equals("Start")||name.equals("Mapa")||name.equals("Muzyka"))?View.VISIBLE:View.GONE);
         arrange(name);
         fullMedia=name.equals("Muzyka");
-        int available=getResources().getDisplayMetrics().heightPixels;
-        int art=fullMedia?Math.min(d(queueOpen?155:218),(int)(available*.43f)):Math.min(d(65),(int)(available*.15f));
-        cover.setLayoutParams(new LinearLayout.LayoutParams(art,art));
-        LinearLayout.LayoutParams controlsLayout=new LinearLayout.LayoutParams(-1,d(46));controlsLayout.leftMargin=fullMedia?art+d(10):0;controls.setLayoutParams(controlsLayout);
-        title.setTextSize(fullMedia?25:15);artist.setTextSize(fullMedia?17:11);sources.setVisibility(fullMedia?View.VISIBLE:View.GONE);
-        sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
-        shuffle.setVisibility(fullMedia?View.VISIBLE:View.GONE);repeat.setVisibility(fullMedia?View.VISIBLE:View.GONE);queueButton.setVisibility(fullMedia?View.VISIBLE:View.GONE);
+        layoutMedia();
         if(name.equals("System")||name.equals("Aplikacje")||name.equals("Garaż"))screen.addView(name.equals("System")?settingsPanel():name.equals("Garaż")?garagePanel():appsPanel(),new FrameLayout.LayoutParams(-1,-1));
         for(int i=0;i<rail.getChildCount();i++){View v=rail.getChildAt(i);if(v instanceof NavIcon)((NavIcon)v).select(name.equals(((NavIcon)v).name));}
+    }
+    private void layoutMedia(){
+        detach(controls);metadata.removeAllViews();
+        title.setTextSize(fullMedia?25:15);artist.setTextSize(fullMedia?16:11);elapsed.setTextSize(fullMedia?12:10);duration.setTextSize(fullMedia?12:10);
+        sources.setVisibility(fullMedia?View.VISIBLE:View.GONE);sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
+        shuffle.setVisibility(fullMedia?View.VISIBLE:View.GONE);repeat.setVisibility(fullMedia?View.VISIBLE:View.GONE);queueButton.setVisibility(fullMedia&&!queueOpen?View.VISIBLE:View.GONE);
+        for(int i=0;i<controls.getChildCount();i++){View v=controls.getChildAt(i);boolean main=v==play;int size=d(fullMedia?58:40);v.setLayoutParams(main?new LinearLayout.LayoutParams(size,size):new LinearLayout.LayoutParams(0,d(fullMedia?45:40),1));}
+        if(fullMedia){
+            mediaCard.setPadding(d(12),d(10),d(12),d(10));metadata.setPadding(0,d(14),0,d(12));metadata.setGravity(Gravity.CENTER_VERTICAL);
+            metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));metadata.addView(title);gap(metadata,3);metadata.addView(artist);gap(metadata,14);metadata.addView(sources);metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
+            metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(23)));metadata.addView(timesRow);gap(metadata,9);metadata.addView(controls,new LinearLayout.LayoutParams(-1,d(62)));metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
+            mediaCard.setBackground(albumBackdrop==null?bg(CARD,0):albumBackdrop);
+        }else{
+            mediaCard.setPadding(d(10),d(6),d(10),d(6));metadata.setPadding(0,0,0,0);metadata.setGravity(Gravity.CENTER_VERTICAL);metadata.addView(title);metadata.addView(artist);metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(20)));metadata.addView(timesRow);
+            mediaCard.addView(controls,new LinearLayout.LayoutParams(-1,d(42)));mediaCard.setBackground(outline(CARD,6,BORDER));
+        }
+        mediaCard.post(()->{if(mediaCard.getWidth()<=0)return;int h=mediaCard.getHeight(),w=mediaCard.getWidth();int size=fullMedia?Math.min((int)(w*.365f),(int)(h*.59f)):Math.min(d(65),(int)(h*.48f));size=Math.max(d(36),size);cover.setLayoutParams(new LinearLayout.LayoutParams(size,size));});
     }
     private View settingsPanel(){
         LinearLayout split=row();LinearLayout categories=col();categories.setPadding(d(4),d(4),d(6),d(4));split.addView(categories,new LinearLayout.LayoutParams(d(145),-1));
@@ -239,7 +258,9 @@ public class MainActivity extends Activity implements LocationListener {
         l.addView(button("Włącz dostęp do GPS",this::requestGps));gap(l,8);
         }else if(settingsCategory.equals("Dźwięk")){
         l.addView(button("Dostęp do multimediów",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));gap(l,8);
-        l.addView(button("Wybierz aplikację radia",this::chooseRadio));gap(l,8);
+        l.addView(button("Przypisz radio",()->chooseSourceApp(3)));gap(l,8);
+        l.addView(button("Przypisz Bluetooth",()->chooseSourceApp(2)));gap(l,8);
+        l.addView(button("Przypisz odtwarzacz lokalny",()->chooseSourceApp(4)));gap(l,8);
         l.addView(button("Bluetooth",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));gap(l,8);
         }else if(settingsCategory.equals("Wyświetlacz")){
         l.addView(text("Jasność ekranu H3LM",16,WHITE,true));
@@ -248,7 +269,7 @@ public class MainActivity extends Activity implements LocationListener {
         }else if(settingsCategory.equals("Pojazd")){
         l.addView(button("Otwórz garaż",()->show("Garaż")));
         }else if(settingsCategory.equals("Informacje")){
-        l.addView(text("H3LM Car · 0.5.0",14,MUTED,false));
+        l.addView(text("H3LM Car · 0.5.1",14,MUTED,false));
         l.addView(text("MapLibre • OpenStreetMap • OpenFreeMap",12,MUTED,false));
         }else{
         l.addView(button("Wi-Fi",()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));gap(l,8);
@@ -416,23 +437,61 @@ public class MainActivity extends Activity implements LocationListener {
     private void refreshMedia(){try{
         MediaSessionManager mgr=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
         List<MediaController> sessions=mgr.getActiveSessions(new ComponentName(this,MediaAccess.class));media=null;
-        for(MediaController c:sessions){if(c.getPackageName().equals(preferredMedia)){media=c;break;}}
-        if(media==null)for(MediaController c:sessions){if(media==null)media=c;if(c.getPlaybackState()!=null&&c.getPlaybackState().getState()==PlaybackState.STATE_PLAYING){media=c;break;}}
-        if(media==null){title.setText("Brak odtwarzania");artist.setText("Uruchom swoją muzykę");play.setText("▶");resetProgress();sourceLabel.setText("MULTIMEDIA");if(lastCover!=null){lastCover=null;cover.setImageResource(R.drawable.brand);}mediaCard.setBackground(outline(CARD,6,BORDER));renderQueue();return;}
+        for(MediaController c:sessions){if(c.getPlaybackState()!=null&&c.getPlaybackState().getState()==PlaybackState.STATE_PLAYING){media=c;if(c.getPackageName().equals(preferredMedia))break;}}
+        if(media==null)for(MediaController c:sessions){if(c.getPackageName().equals(preferredMedia)){media=c;break;}}
+        if(media==null&&!sessions.isEmpty())media=sessions.get(0);
+        if(media==null){title.setText("Brak odtwarzania");artist.setText("Uruchom swoją muzykę");play.setText("▶");resetProgress();sourceLabel.setText("MULTIMEDIA");updateArtwork(null,"");highlightSource(selectedSource);renderQueue();return;}
         MediaMetadata m=media.getMetadata();String t=m==null?null:m.getString(MediaMetadata.METADATA_KEY_TITLE),a=m==null?null:m.getString(MediaMetadata.METADATA_KEY_ARTIST);
         title.setText(t==null?"Odtwarzacz":t);artist.setText(a==null?media.getPackageName():a);play.setText(media.getPlaybackState()!=null&&media.getPlaybackState().getState()==PlaybackState.STATE_PLAYING?"Ⅱ":"▶");
-        sourceLabel.setText(media.getPackageName().equals("com.spotify.music")?"SPOTIFY":"MULTIMEDIA");
+        selectedSource=sourceIndex(media.getPackageName());highlightSource(selectedSource);sourceLabel.setText(selectedSource<0?"MULTIMEDIA":SOURCE_NAMES[selectedSource].toUpperCase(Locale.ROOT));
+        if(selectedSource>=2&&prefs.getString(sourceKey(selectedSource),"").isEmpty())prefs.edit().putString(sourceKey(selectedSource),media.getPackageName()).apply();
         PlaybackState state=media.getPlaybackState();long total=m==null?0:m.getLong(MediaMetadata.METADATA_KEY_DURATION);
         if(state!=null&&total>0&&state.getPosition()>=0){long pos=state.getPosition();if(state.getState()==PlaybackState.STATE_PLAYING)pos+=(long)((SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed());pos=Math.max(0,Math.min(total,pos));if(!seeking)progress.setProgress((int)(pos*1000/total));progress.setEnabled((state.getActions()&PlaybackState.ACTION_SEEK_TO)!=0);elapsed.setText(time(pos));duration.setText(time(total));}else resetProgress();
-        Bitmap art=m==null?null:m.getBitmap(MediaMetadata.METADATA_KEY_ART);if(art==null&&m!=null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art!=lastCover){lastCover=art;if(art==null)cover.setImageResource(R.drawable.brand);else cover.setImageBitmap(art);}
-        if(fullMedia&&art!=null&&!dayMode){try{int pixel=art.getPixel(art.getWidth()/2,art.getHeight()/2);int shade=Color.rgb(Color.red(pixel)/5,Color.green(pixel)/5,Color.blue(pixel)/5);GradientDrawable backdrop=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{shade,CARD});backdrop.setCornerRadius(d(6));mediaCard.setBackground(backdrop);}catch(IllegalStateException ex){mediaCard.setBackground(outline(CARD,6,BORDER));}}else mediaCard.setBackground(outline(CARD,6,BORDER));
+        Bitmap art=m==null?null:m.getBitmap(MediaMetadata.METADATA_KEY_ART);if(art==null&&m!=null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);updateArtwork(art,media.getPackageName()+"|"+t+"|"+a+"|"+(m==null?"":m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)));
         shuffle.setEnabled(findCustomAction("shuffle")!=null);repeat.setEnabled(findCustomAction("repeat")!=null);shuffle.setAlpha(shuffle.isEnabled()?1f:.42f);repeat.setAlpha(repeat.isEnabled()?1f:.42f);renderQueue();
-    }catch(SecurityException ex){title.setText("Podłącz multimedia");artist.setText("Dotknij ▶, aby nadać dostęp");media=null;resetProgress();renderQueue();}}
+    }catch(SecurityException ex){title.setText("Podłącz multimedia");artist.setText("Dotknij ▶, aby nadać dostęp");media=null;resetProgress();updateArtwork(null,"");renderQueue();}}
+    private String sourceKey(int index){return index==3?"radioPackage":"mediaSource"+index;}
+    private String assignedSource(int index){
+        if(index==0)return "com.spotify.music";if(index==1)return "com.google.android.apps.youtube.music";
+        String saved=prefs.getString(sourceKey(index),"");if(!saved.isEmpty()&&getPackageManager().getLaunchIntentForPackage(saved)!=null)return saved;
+        List<ResolveInfo> matches=new ArrayList<>();for(ResolveInfo item:getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){String pkg=item.activityInfo.packageName;if(sourceKind(pkg,item.loadLabel(getPackageManager()).toString())==index&&getPackageManager().getLaunchIntentForPackage(pkg)!=null)matches.add(item);}
+        Set<String> unique=new HashSet<>();for(ResolveInfo item:matches)unique.add(item.activityInfo.packageName);
+        if(unique.size()==1){String pkg=unique.iterator().next();prefs.edit().putString(sourceKey(index),pkg).apply();return pkg;}return "";
+    }
+    private int sourceKind(String pkg,String label){String p=pkg.toLowerCase(Locale.ROOT),n=label.toLowerCase(Locale.ROOT).trim();
+        if(p.equals("com.spotify.music"))return 0;if(p.equals("com.google.android.apps.youtube.music"))return 1;
+        if(p.endsWith(".btmusic")||p.endsWith(".bluetoothmusic")||n.equals("bt music")||n.equals("bluetooth music")||n.equals("muzyka bluetooth"))return 2;
+        if(p.endsWith(".radio")||p.endsWith(".fmradio")||n.equals("radio")||n.equals("fm radio"))return 3;
+        if(p.endsWith(".localmusic")||p.equals("org.videolan.vlc")||n.equals("local music")||n.equals("muzyka lokalna")||n.equals("odtwarzacz muzyki"))return 4;return -1;
+    }
+    private int sourceIndex(String pkg){for(int i=0;i<5;i++){String known=i<2?(i==0?"com.spotify.music":"com.google.android.apps.youtube.music"):prefs.getString(sourceKey(i),"");if(!known.isEmpty()&&known.equals(pkg))return i;}String label="";try{label=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg,0)).toString();}catch(Exception ignored){}return sourceKind(pkg,label);}
+    private android.graphics.drawable.Drawable sourceIcon(int i){String pkg=assignedSource(i);try{if(!pkg.isEmpty())return getPackageManager().getApplicationIcon(pkg);}catch(Exception ignored){}return getDrawable(new int[]{android.R.drawable.ic_media_play,android.R.drawable.ic_media_play,android.R.drawable.ic_menu_share,android.R.drawable.ic_menu_manage,android.R.drawable.ic_menu_agenda}[i]);}
+    private void updateArtwork(Bitmap art,String key){
+        String token=art==null?"empty":key+"|"+art.getWidth()+"x"+art.getHeight();if(token.equals(artworkKey))return;artworkKey=token;lastCover=art;
+        if(art==null){cover.setImageResource(R.drawable.brand);albumBackdrop=null;if(fullMedia)mediaCard.setBackground(bg(CARD,0));return;}
+        cover.setImageBitmap(art);
+        try{
+            Bitmap software=art.getConfig()==Bitmap.Config.HARDWARE?art.copy(Bitmap.Config.ARGB_8888,false):art;
+            Bitmap tiny=Bitmap.createScaledBitmap(software,18,18,true);
+            Bitmap blurred=Bitmap.createBitmap(480,270,Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(blurred);android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG|android.graphics.Paint.ANTI_ALIAS_FLAG);
+            canvas.drawBitmap(tiny,null,new android.graphics.RectF(0,0,480,270),p);
+            canvas.drawColor(dayMode?0xcef7f8fa:0x99000000);p.setShader(new android.graphics.LinearGradient(0,0,480,270,new int[]{dayMode?0x00ffffff:0x00000000,dayMode?0xf0f7f8fa:0xf508090b},null,android.graphics.Shader.TileMode.CLAMP));canvas.drawRect(0,0,480,270,p);
+            android.graphics.drawable.BitmapDrawable next=new android.graphics.drawable.BitmapDrawable(getResources(),blurred);next.setGravity(Gravity.FILL);
+            android.graphics.drawable.Drawable old=albumBackdrop;albumBackdrop=next;
+            if(fullMedia){if(old!=null){android.graphics.drawable.TransitionDrawable transition=new android.graphics.drawable.TransitionDrawable(new android.graphics.drawable.Drawable[]{old,next});transition.setCrossFadeEnabled(true);mediaCard.setBackground(transition);transition.startTransition(350);}else mediaCard.setBackground(next);}
+            if(tiny!=software&&tiny!=art)tiny.recycle();if(software!=art)software.recycle();
+        }catch(Exception ex){albumBackdrop=null;if(fullMedia)mediaCard.setBackground(bg(CARD,0));}
+    }
+    private void highlightSource(int index){for(int i=0;i<sourceTiles.length;i++){LinearLayout tile=sourceTiles[i];if(tile!=null)tile.setBackground(outline(i==index?tint():Color.TRANSPARENT,7,i==index?RED:BORDER));}}
+    private void chooseSourceApp(int index){
+        List<ResolveInfo> apps=getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);apps.removeIf(a->a.activityInfo.packageName.equals(getPackageName()));apps.sort(Comparator.comparing(a->a.loadLabel(getPackageManager()).toString()));String[] names=new String[apps.size()];for(int i=0;i<names.length;i++)names[i]=apps.get(i).loadLabel(getPackageManager()).toString();
+        new android.app.AlertDialog.Builder(this).setTitle("Przypisz: "+SOURCE_NAMES[index]).setItems(names,(d,i)->{prefs.edit().putString(sourceKey(index),apps.get(i).activityInfo.packageName).apply();Toast.makeText(this,"Zapisano przypisanie",Toast.LENGTH_SHORT).show();}).setNegativeButton("Anuluj",null).show();
+    }
     private void selectSource(int i){
-        if(i==0||i==1){preferredMedia=i==0?"com.spotify.music":"com.google.android.apps.youtube.music";launchPackage(preferredMedia);}
-        else if(i==2){preferredMedia="";startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));}
-        else if(i==3){preferredMedia=prefs.getString("radioPackage","");launchRadio();}
-        else{preferredMedia="";try{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");startActivityForResult(pick,20);}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak dostępu do plików",Toast.LENGTH_SHORT).show();}}
+        selectedSource=i;highlightSource(i);String pkg=assignedSource(i);if(!pkg.isEmpty()&&getPackageManager().getLaunchIntentForPackage(pkg)!=null){preferredMedia=pkg;launchPackage(pkg);return;}
+        preferredMedia="";if(i==2){startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));return;}
+        if(i==4){try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"),20);}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak dostępu do plików",Toast.LENGTH_SHORT).show();}return;}
+        Toast.makeText(this,i<2?"Aplikacja nie jest zainstalowana":"Przypisz aplikację w System → Dźwięk",Toast.LENGTH_SHORT).show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==20&&result==RESULT_OK&&data!=null&&data.getData()!=null){try{Intent playFile=new Intent(Intent.ACTION_VIEW).setDataAndType(data.getData(),"audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(playFile);}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak odtwarzacza plików audio",Toast.LENGTH_SHORT).show();}}}
     private PlaybackState.CustomAction findCustomAction(String keyword){if(media==null||media.getPlaybackState()==null||media.getPlaybackState().getCustomActions()==null)return null;for(PlaybackState.CustomAction action:media.getPlaybackState().getCustomActions()){String name=(action.getName()+" "+action.getAction()).toLowerCase(Locale.ROOT);if(name.contains(keyword))return action;}return null;}
@@ -441,11 +500,14 @@ public class MainActivity extends Activity implements LocationListener {
         if(queuePanel==null)return;List<android.media.session.MediaSession.QueueItem> items=media==null?null:media.getQueue();long current=media==null||media.getPlaybackState()==null?-1:media.getPlaybackState().getActiveQueueItemId();
         StringBuilder signature=new StringBuilder().append(current);if(items!=null)for(android.media.session.MediaSession.QueueItem item:items)signature.append(item.getQueueId()).append(item.getDescription().getTitle());
         if(queueSignature.equals(signature.toString()))return;queueSignature=signature.toString();queuePanel.removeAllViews();
-        LinearLayout header=row();header.addView(text("Kolejka",17,WHITE,true),new LinearLayout.LayoutParams(0,d(36),1));header.addView(button("×",()->{queueOpen=false;show("Muzyka");}),new LinearLayout.LayoutParams(d(40),d(36)));queuePanel.addView(header);gap(queuePanel,5);
+        LinearLayout header=row();header.addView(text("Kolejka",18,WHITE,true),new LinearLayout.LayoutParams(0,d(40),1));TextView close=button("×",()->{queueOpen=false;show("Muzyka");});close.setTextSize(23);close.setBackground(bg(Color.TRANSPARENT,0));header.addView(close,new LinearLayout.LayoutParams(d(40),d(36)));queuePanel.addView(header);gap(queuePanel,7);
         if(items==null||items.isEmpty()){queuePanel.addView(text("Odtwarzacz nie udostępnia kolejki.",12,MUTED,false));return;}
         ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);queuePanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        for(android.media.session.MediaSession.QueueItem item:items){android.media.MediaDescription desc=item.getDescription();LinearLayout line=row();line.setPadding(d(6),d(5),d(6),d(5));line.setGravity(Gravity.CENTER_VERTICAL);line.setBackground(outline(item.getQueueId()==current?tint():CARD,5,item.getQueueId()==current?RED:BORDER));ImageView icon=new ImageView(this);if(desc.getIconBitmap()!=null)icon.setImageBitmap(desc.getIconBitmap());else icon.setImageResource(R.drawable.brand);icon.setScaleType(ImageView.ScaleType.CENTER_CROP);line.addView(icon,new LinearLayout.LayoutParams(d(36),d(36)));gap(line,6);LinearLayout info=col();TextView name=text(String.valueOf(desc.getTitle()),12,WHITE,true);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);if(desc.getSubtitle()!=null)info.addView(text(desc.getSubtitle().toString(),10,MUTED,false));line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-            line.setOnClickListener(v->{if(media!=null&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)!=0)media.getTransportControls().skipToQueueItem(item.getQueueId());else Toast.makeText(this,"Źródło nie pozwala zmienić kolejki",Toast.LENGTH_SHORT).show();});list.addView(line,new LinearLayout.LayoutParams(-1,d(48)));gap(list,5);}
+        for(android.media.session.MediaSession.QueueItem item:items){android.media.MediaDescription desc=item.getDescription();LinearLayout line=row();line.setPadding(d(6),d(5),d(6),d(5));line.setGravity(Gravity.CENTER_VERTICAL);line.setBackground(item.getQueueId()==current?outline(tint(),7,RED):bg(Color.TRANSPARENT,0));ImageView icon=new ImageView(this);icon.setBackground(bg(CARD,7));icon.setClipToOutline(true);if(desc.getIconBitmap()!=null)icon.setImageBitmap(desc.getIconBitmap());else if(item.getQueueId()==current&&lastCover!=null)icon.setImageBitmap(lastCover);else {icon.setImageResource(android.R.drawable.ic_media_play);icon.setColorFilter(MUTED);if(desc.getIconUri()!=null&&"content".equals(desc.getIconUri().getScheme()))loadQueueArt(icon,desc.getIconUri());}icon.setScaleType(ImageView.ScaleType.CENTER_CROP);line.addView(icon,new LinearLayout.LayoutParams(d(43),d(43)));gap(line,8);LinearLayout info=col();TextView name=text(String.valueOf(desc.getTitle()),13,WHITE,true);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);if(desc.getSubtitle()!=null){TextView sub=text(desc.getSubtitle().toString(),11,MUTED,false);sub.setSingleLine();sub.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(sub);}line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            line.setOnClickListener(v->{if(media!=null&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)!=0)media.getTransportControls().skipToQueueItem(item.getQueueId());else Toast.makeText(this,"Źródło nie pozwala zmienić kolejki",Toast.LENGTH_SHORT).show();});list.addView(line,new LinearLayout.LayoutParams(-1,d(56)));View sep=new View(this);sep.setBackgroundColor(BORDER);list.addView(sep,new LinearLayout.LayoutParams(-1,d(1)));gap(list,3);}
+    }
+    private void loadQueueArt(ImageView target,Uri uri){
+        network.execute(()->{try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)return;android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inSampleSize=4;Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(in,null,options);if(bitmap!=null)runOnUiThread(()->{if(!isDestroyed()){target.clearColorFilter();target.setImageBitmap(bitmap);}});}catch(Exception ignored){}});
     }
     private String time(long ms){long s=ms/1000;return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
     private void resetProgress(){if(!seeking)progress.setProgress(0);progress.setEnabled(false);elapsed.setText("—");duration.setText("—");}

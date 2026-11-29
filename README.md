@@ -3,6 +3,13 @@
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
 
+## Wersja 0.5.1 — Muzyka
+
+- Pełnoekranowy odtwarzacz z większą okładką, rozmytym tłem z okładki i uporządkowanym sterowaniem.
+- Automatyczne podświetlenie źródła aktywnej sesji, bezpośrednie otwieranie przypisanych aplikacji.
+- Przypisania radia, Bluetooth i odtwarzacza lokalnego można zmienić w System → Dźwięk.
+- Kolejka z dostępnych okładek i uproszczonymi wierszami.
+
 ## Wersja 0.5.0 — Personalizacja
 
 - Sześć palet z trybem dziennym, nocnym lub automatycznym wg godziny.
