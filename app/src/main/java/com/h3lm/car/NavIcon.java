@@ -5,13 +5,15 @@ import android.view.View;
 
 final class NavIcon extends View{
     final String name;boolean selected;final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    int accent=0xffe50932, foreground=0xffe9ebee;
+    void palette(int a,int f){accent=a;foreground=f;invalidate();}
     NavIcon(Context c,String n){super(c);name=n;setContentDescription(n);setFocusable(true);}
     void select(boolean s){selected=s;invalidate();}
     private void line(Canvas c,float... a){Path path=new Path();path.moveTo(a[0],a[1]);for(int i=2;i<a.length;i+=2)path.lineTo(a[i],a[i+1]);c.drawPath(path,p);}
     @Override protected void onDraw(Canvas c){
-        float w=getWidth(),h=getHeight();if(selected){p.setStyle(Paint.Style.FILL);p.setColor(0xff350b16);c.drawRect(0,0,w,h,p);p.setColor(0xffe50932);c.drawRect(w-3,0,w,h,p);}
+        float w=getWidth(),h=getHeight();if(selected){p.setStyle(Paint.Style.FILL);p.setColor((accent&0x00ffffff)|0x35000000);c.drawRect(0,0,w,h,p);p.setColor(accent);c.drawRect(w-3,0,w,h,p);}
         float s=Math.min(w*.53f,h*.56f)/24f;c.save();c.translate(w/2-12*s,h/2-12*s);c.scale(s,s);
-        p.setColor(0xffe9ebee);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.65f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(foreground);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.65f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
         switch(name){
             case "Start":line(c,2,11,12,3,22,11);line(c,5,10,5,21,10,21,10,15,14,15,14,21,19,21,19,10);break;
             case "Mapa":line(c,12,3,21,21,12,16,3,21,12,3);break;

@@ -3,7 +3,13 @@
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
 
-## Wersja 0.4.0 — Red Precision Garage
+## Wersja 0.5.0 — Personalizacja
+
+- Sześć palet z trybem dziennym, nocnym lub automatycznym wg godziny.
+- Trzy presety dashboardu i osiem wybieralnych widżetów; edytor kolejności oraz proporcji.
+- Garaż: zintegrowana grafika pojazdu, dystans, czas i średnia, trzy niezależne terminy serwisowe.
+- Kolejka multimediów i opcje losowania/powtarzania, jeśli aktywna sesja je udostępnia.
+- Skróty do źródeł Spotify, YouTube Music, Bluetooth, radia i plików lokalnych. Pliki otwiera zainstalowany odtwarzacz.
 
 - Uproszczony garaż z wizualizacją Octavii, profilem, terminem serwisu oraz skrótami mapy i radia.
 - Opcjonalny pomiar ostatniej podróży GPS, tylko w trakcie korzystania z H3LM, bez zapisu lokalizacji i śladu trasy.

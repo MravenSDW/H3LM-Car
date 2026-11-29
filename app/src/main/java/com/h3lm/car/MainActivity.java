@@ -29,7 +29,16 @@ import org.maplibre.android.annotations.*;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity implements LocationListener {
-    private static final int BG=0xff08090b, CARD=0xff111316, RED=0xffe50932, WHITE=0xfff4f4f5, MUTED=0xffa0a0aa, BORDER=0xff35383e;
+    private int BG=0xff08090b, CARD=0xff111316, RED=0xffe50932, WHITE=0xfff4f4f5, MUTED=0xffa0a0aa, BORDER=0xff35383e;
+    private static final String[] THEMES={"Red Precision","Blue Precision","Emerald","Amber","Carbon","Custom"};
+    private static final int[] ACCENTS={0xffe50932,0xff1685ff,0xff10b981,0xffed8d18,0xffaeb8c4,0xffb44cec};
+    private static final String[] WIDGETS={"Mapa","Muzyka","Prędkość","Pogoda","Zegar","Samochód","Podróż","Skróty"};
+    private static final String[] KEYS={"mapWidget","mediaWidget","speedWidget","weatherWidget","clockWidget","carWidget","tripWidget","appsWidget"};
+    private boolean dayMode, queueOpen=true;
+    private LinearLayout queuePanel, dashExtras;
+    private TextView dashClock,dashWeather,dashTrip,tripDistance,tripTime,tripAverage,shuffle,repeat,queueButton;
+    private String queueSignature="";
+    private String preferredMedia="";
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root, rail, body, status, dash, right, drive, mediaCard;
     private FrameLayout screen, mapFrame;
@@ -64,7 +73,12 @@ public class MainActivity extends Activity implements LocationListener {
     private String page="Start";
     private final Runnable tick=new Runnable(){ public void run(){
         if(!active)return;
+        if(prefs.getString("appearance","Nocny").equals("Auto")){int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);if(dayMode!=(hour>=7&&hour<19)){recreate();return;}}
         clock.setText(new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date()));
+        if(dashClock!=null)dashClock.setText(clock.getText());
+        if(dashWeather!=null)dashWeather.setText(weather.length()==0?"Pogoda wyłączona":weather.getText());
+        if(dashTrip!=null)dashTrip.setText(tripText());
+        if(page.equals("Garaż"))updateTripStats();
         if(lastLocation==null || SystemClock.elapsedRealtimeNanos()-lastLocation.getElapsedRealtimeNanos()>10_000_000_000L) {
             gauge.setSpeed(-1); gps.setText("GPS · brak sygnału");statusGps.setText("GPS —");statusGps.setTextColor(MUTED);
         }
@@ -76,11 +90,20 @@ public class MainActivity extends Activity implements LocationListener {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         prefs=getSharedPreferences("h3lm",MODE_PRIVATE);
+        loadPalette();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         MapLibre.getInstance(this);
         build(b); immersive();
         locations=(LocationManager)getSystemService(LOCATION_SERVICE);
+        if(b!=null){settingsCategory=b.getString("settingsCategory","Ogólne");show(b.getString("page","Start"));}
     }
+    private void loadPalette(){
+        int index=Math.max(0,Math.min(5,prefs.getInt("theme",0)));RED=index==5?prefs.getInt("customColor",ACCENTS[5]):ACCENTS[index];
+        String mode=prefs.getString("appearance","Nocny");int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);dayMode=mode.equals("Dzienny")||(mode.equals("Auto")&&hour>=7&&hour<19);
+        if(dayMode){BG=0xffe7eaee;CARD=0xfff7f8fa;WHITE=0xff1b2027;MUTED=0xff5d6672;BORDER=0xffc0c8d2;if(index==4)RED=0xff596574;}
+    }
+    private int tint(){return (RED&0xffffff)|0x26000000;}
+    private boolean widget(String key){return prefs.getBoolean(key,key.equals("mapWidget")||key.equals("speedWidget")||key.equals("mediaWidget"));}
     private int d(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable bg(int c,int radius){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(d(radius));return g;}
     private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -102,9 +125,9 @@ public class MainActivity extends Activity implements LocationListener {
         clock=text("--:--",18,WHITE,true);status.addView(clock);
         View divider=new View(this);divider.setBackgroundColor(BORDER);root.addView(divider,new LinearLayout.LayoutParams(-1,d(1)));
         LinearLayout content=row();root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        rail=col();rail.setBackgroundColor(0xff0b0c0e);rail.setGravity(Gravity.CENTER_HORIZONTAL);content.addView(rail,new LinearLayout.LayoutParams(d(58),-1));
+        rail=col();rail.setBackgroundColor(BG);rail.setGravity(Gravity.CENTER_HORIZONTAL);content.addView(rail,new LinearLayout.LayoutParams(d(58),-1));
         for(String name:new String[]{"Start","Mapa","Muzyka","Aplikacje","Garaż","System"}){
-            NavIcon nav=new NavIcon(this,name);nav.setOnClickListener(v->show(name));rail.addView(nav,new LinearLayout.LayoutParams(-1,0,1));
+            NavIcon nav=new NavIcon(this,name);nav.palette(RED,WHITE);nav.setOnClickListener(v->show(name));rail.addView(nav,new LinearLayout.LayoutParams(-1,0,1));
         }
         body=col();body.setPadding(d(7),d(7),d(7),d(7));content.addView(body,new LinearLayout.LayoutParams(0,-1,1));
         screen=new FrameLayout(this);body.addView(screen,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
@@ -112,16 +135,16 @@ public class MainActivity extends Activity implements LocationListener {
         mapView=new MapView(this);mapView.onCreate(saved);mapFrame.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         mapView.getMapAsync(m->{map=m;mapReady=true;applyStyle();map.setCameraPosition(new CameraPosition.Builder().target(new LatLng(51.90,4.68)).zoom(13).build()); map.addOnCameraMoveStartedListener(reason->{if(reason==1)follow=false;});});
         LinearLayout mapControls=row();mapControls.setPadding(d(8),d(8),d(8),d(8));
-        TextView searchBar=button("⌕   Dokąd jedziemy?",this::search);searchBar.setGravity(Gravity.CENTER_VERTICAL);searchBar.setBackground(outline(0xe6111316,6,0xff676b72));mapControls.addView(searchBar,new LinearLayout.LayoutParams(d(218),d(39)));
+        TextView searchBar=button("⌕   Dokąd jedziemy?",this::search);searchBar.setGravity(Gravity.CENTER_VERTICAL);searchBar.setBackground(outline(CARD,6,BORDER));mapControls.addView(searchBar,new LinearLayout.LayoutParams(d(180),d(39)));
         FrameLayout.LayoutParams top=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);mapFrame.addView(mapControls,top);
-        LinearLayout zoom=col();zoom.setPadding(d(8),d(8),d(8),d(8));for(String symbol:new String[]{"+","−","◎"}){TextView z=button(symbol,()->{if(symbol.equals("◎")){follow=true;center();}else zoom(symbol.equals("+")?1:-1);});z.setTextSize(22);z.setBackground(outline(0xe6111316,24,0xff777b82));zoom.addView(z,new LinearLayout.LayoutParams(d(42),d(42)));gap(zoom,5);}mapFrame.addView(zoom,new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.BOTTOM));
-        routeBar=col();routeBar.setPadding(d(10),d(8),d(10),d(8));routeBar.setBackground(outline(0xf5111316,7,BORDER));
+        LinearLayout zoom=col();zoom.setPadding(d(8),d(8),d(8),d(8));for(String symbol:new String[]{"+","−","◎"}){TextView z=button(symbol,()->{if(symbol.equals("◎")){follow=true;center();}else zoom(symbol.equals("+")?1:-1);});z.setTextSize(22);z.setBackground(outline(CARD,24,BORDER));zoom.addView(z,new LinearLayout.LayoutParams(d(42),d(42)));gap(zoom,5);}mapFrame.addView(zoom,new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.BOTTOM));
+        routeBar=col();routeBar.setPadding(d(10),d(8),d(10),d(8));routeBar.setBackground(outline(CARD,7,BORDER));
         routeInfo=text("",13,WHITE,true);routeInfo.setMaxLines(3);routeBar.addView(routeInfo);gap(routeBar,6);
         LinearLayout routeActions=row();TextView go=button("Rozpocznij nawigację",()->{if(destination!=null)openNavigation(destination);});go.setBackground(bg(RED,5));routeActions.addView(go,new LinearLayout.LayoutParams(0,d(42),1));gap(routeActions,6);routeActions.addView(button("×",this::clearRoute));routeBar.addView(routeActions);
         FrameLayout.LayoutParams bottom=new FrameLayout.LayoutParams(d(250),-2,Gravity.BOTTOM|Gravity.LEFT);bottom.setMargins(d(8),0,d(8),d(28));mapFrame.addView(routeBar,bottom);routeBar.setVisibility(View.GONE);
         right=col();right.setPadding(d(8),0,0,0);
         drive=col();drive.setGravity(Gravity.CENTER);drive.setBackground(outline(CARD,6,BORDER));drive.setPadding(d(8),d(4),d(8),d(5));
-        gauge=new CockpitGauge(this);drive.addView(gauge,new LinearLayout.LayoutParams(-1,0,1));
+        gauge=new CockpitGauge(this);gauge.palette(RED,WHITE,MUTED,BORDER);drive.addView(gauge,new LinearLayout.LayoutParams(-1,0,1));
         gps=text("GPS · oczekiwanie",11,MUTED,false);gps.setGravity(Gravity.CENTER);drive.addView(gps,new LinearLayout.LayoutParams(-1,d(20)));
         right.addView(drive,new LinearLayout.LayoutParams(-1,0,1));gap(right,7);
         mediaCard=mediaPanel();right.addView(mediaCard,new LinearLayout.LayoutParams(-1,0,1.2f));
@@ -134,49 +157,80 @@ public class MainActivity extends Activity implements LocationListener {
         mediaBody=row();mediaBody.setGravity(Gravity.CENTER_VERTICAL);l.addView(mediaBody,new LinearLayout.LayoutParams(-1,0,1));
         cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setImageResource(R.drawable.brand);cover.setBackground(bg(BG,6));cover.setClipToOutline(true);mediaBody.addView(cover,new LinearLayout.LayoutParams(d(66),d(66)));gap(mediaBody,10);
         metadata=col();metadata.setGravity(Gravity.CENTER_VERTICAL);mediaBody.addView(metadata,new LinearLayout.LayoutParams(0,-1,1));
-        sources=row();sources.addView(button("Spotify",()->launchPackage("com.spotify.music")),new LinearLayout.LayoutParams(0,d(34),1));gap(sources,6);sources.addView(button("Radio",this::launchRadio),new LinearLayout.LayoutParams(0,d(34),1));metadata.addView(sources);sources.setVisibility(View.GONE);
+        sources=row();String[] sourceNames={"Spotify","YT Music","Bluetooth","Radio","Lokalne"};for(int i=0;i<sourceNames.length;i++){final int idx=i;TextView source=button(sourceNames[i],()->selectSource(idx));source.setTextSize(11);source.setPadding(d(5),0,d(5),0);sources.addView(source,new LinearLayout.LayoutParams(0,d(34),1));if(i<4)gap(sources,4);}metadata.addView(sources);sources.setVisibility(View.GONE);
         title=text("Brak odtwarzania",16,WHITE,true);title.setMaxLines(2);metadata.addView(title);
         artist=text("Wybierz źródło dźwięku",12,MUTED,false);artist.setSingleLine(true);artist.setEllipsize(android.text.TextUtils.TruncateAt.END);metadata.addView(artist);
         progress=new SeekBar(this);progress.setMax(1000);progress.setPadding(0,0,0,0);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(WHITE));metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(22)));
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){}public void onStartTrackingTouch(SeekBar s){seeking=true;}public void onStopTrackingTouch(SeekBar s){seeking=false;try{if(media!=null&&media.getMetadata()!=null&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_SEEK_TO)!=0)media.getTransportControls().seekTo(media.getMetadata().getLong(MediaMetadata.METADATA_KEY_DURATION)*s.getProgress()/1000);}catch(Exception ignored){}}});
         LinearLayout times=row();elapsed=text("—",10,MUTED,false);duration=text("—",10,MUTED,false);times.addView(elapsed,new LinearLayout.LayoutParams(0,-2,1));times.addView(duration);metadata.addView(times);
         controls=row();controls.setGravity(Gravity.CENTER);l.addView(controls,new LinearLayout.LayoutParams(-1,d(46)));
+        shuffle=button("⇄",()->customMediaAction("shuffle"));shuffle.setContentDescription("Losowo");controls.addView(shuffle,new LinearLayout.LayoutParams(d(38),d(38)));
         for(int i=0;i<3;i++){final int action=i;TextView b=button(new String[]{"◀▏","▶","▏▶"}[i],()->transport(action));b.setTextSize(18);b.setBackground(i==1?bg(RED,30):bg(Color.TRANSPARENT,6));controls.addView(b,new LinearLayout.LayoutParams(d(46),d(42)));if(i==1)play=b;if(i<2)gap(controls,12);}
+        repeat=button("↻",()->customMediaAction("repeat"));repeat.setContentDescription("Powtarzaj");controls.addView(repeat,new LinearLayout.LayoutParams(d(38),d(38)));
+        queueButton=button("☰",()->{queueOpen=!queueOpen;show("Muzyka");});queueButton.setContentDescription("Kolejka");controls.addView(queueButton,new LinearLayout.LayoutParams(d(38),d(38)));
         return l;
+    }
+    private void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
+    private void weighted(LinearLayout parent,View v,float weight){detach(v);parent.addView(v,parent.getOrientation()==LinearLayout.HORIZONTAL?new LinearLayout.LayoutParams(0,-1,weight):new LinearLayout.LayoutParams(-1,0,weight));v.setVisibility(View.VISIBLE);}
+    private LinearLayout extraWidget(String label,TextView value,Runnable action){
+        LinearLayout card=col();card.setPadding(d(8),d(5),d(8),d(5));card.setGravity(Gravity.CENTER);card.setBackground(outline(CARD,6,BORDER));card.addView(text(label,11,RED,true));value.setGravity(Gravity.CENTER);card.addView(value);if(action!=null)card.setOnClickListener(v->action.run());return card;
+    }
+    private View carWidget(){LinearLayout card=col();card.setPadding(d(8),d(6),d(8),d(6));card.setBackground(outline(CARD,6,BORDER));card.addView(text("MÓJ POJAZD",12,RED,true));ImageView img=new ImageView(this);img.setImageResource(R.drawable.octavia_blend);img.setScaleType(ImageView.ScaleType.FIT_CENTER);card.addView(img,new LinearLayout.LayoutParams(-1,0,1));card.addView(text("Škoda Octavia III Combi",13,WHITE,true));card.setOnClickListener(v->show("Garaż"));return card;}
+    private View widgetView(String key){
+        switch(key){
+            case "mapWidget":return mapFrame;
+            case "mediaWidget":return mediaCard;
+            case "speedWidget":return drive;
+            case "carWidget":return carWidget();
+            case "clockWidget":dashClock=text(clock.getText().toString(),22,WHITE,true);return extraWidget("ZEGAR",dashClock,null);
+            case "weatherWidget":dashWeather=text(weather.length()==0?"Pogoda wyłączona":weather.getText().toString(),15,WHITE,true);return extraWidget("POGODA",dashWeather,()->{settingsCategory="Prywatność";show("System");});
+            case "tripWidget":dashTrip=text(tripText(),14,WHITE,true);return extraWidget("PODRÓŻ",dashTrip,()->show("Garaż"));
+            default:return extraWidget("SKRÓTY",text("Ulubione aplikacje",14,WHITE,true),()->show("Aplikacje"));
+        }
+    }
+    private void arrange(String name){
+        detach(mapFrame);detach(mediaCard);detach(drive);dash.removeAllViews();right.removeAllViews();dash.setOrientation(LinearLayout.HORIZONTAL);dashClock=null;dashWeather=null;dashTrip=null;queuePanel=null;queueSignature="";
+        if(name.equals("Mapa")){weighted(dash,mapFrame,1);return;}
+        if(name.equals("Muzyka")){weighted(dash,mediaCard,queueOpen?73:100);if(queueOpen){gap(dash,7);queuePanel=col();queuePanel.setPadding(d(8),d(8),d(8),d(8));queuePanel.setBackground(outline(CARD,6,BORDER));weighted(dash,queuePanel,27);renderQueue();}return;}
+        if(!name.equals("Start"))return;
+        String preset=prefs.getString("preset","Navigation");
+        String primary=preset.equals("Digital Cockpit")?"carWidget":preset.equals("Media Focus")?"mediaWidget":"mapWidget";
+        String[] order=prefs.getString("widgetOrder","mapWidget,mediaWidget,speedWidget,carWidget,clockWidget,weatherWidget,tripWidget,appsWidget").split(",");
+        ArrayList<String> enabled=new ArrayList<>();for(String k:order)if(widget(k)&&Arrays.asList(KEYS).contains(k)&&!enabled.contains(k))enabled.add(k);
+        if(enabled.isEmpty()){weighted(dash,extraWidget("DASHBOARD",text("Wybierz widżety w ustawieniach",16,WHITE,true),()->{settingsCategory="Dashboard";show("System");}),1);return;}
+        if(!enabled.contains(primary)||prefs.getBoolean("customLayout",false))primary=enabled.get(0);
+        int ratio=prefs.getInt("ratio",60);ArrayList<String> small=new ArrayList<>();List<String> major=Arrays.asList("mapWidget","mediaWidget","speedWidget","carWidget");enabled.remove(primary);
+        for(String k:new ArrayList<>(enabled))if(!major.contains(k)){small.add(k);enabled.remove(k);}
+        dash.setOrientation(LinearLayout.VERTICAL);LinearLayout main=row();weighted(dash,main,1);
+        weighted(main,widgetView(primary),enabled.isEmpty()?100:ratio);
+        if(!enabled.isEmpty()){gap(main,7);right.setPadding(0,0,0,0);weighted(main,right,100-ratio);for(int i=0;i<enabled.size();i++){weighted(right,widgetView(enabled.get(i)),1);if(i+1<enabled.size())gap(right,5);}}
+        if(!small.isEmpty()){gap(dash,6);LinearLayout strip=row();dash.addView(strip,new LinearLayout.LayoutParams(-1,d(62)));for(int i=0;i<small.size();i++){weighted(strip,widgetView(small.get(i)),1);if(i+1<small.size())gap(strip,5);}}
     }
     private void show(String name){
         page=name;
         if(screen.getChildCount()>1)screen.removeViewAt(1);
         dash.setVisibility((name.equals("Start")||name.equals("Mapa")||name.equals("Muzyka"))?View.VISIBLE:View.GONE);
-        right.setVisibility(name.equals("Mapa")?View.GONE:View.VISIBLE);
-        mapFrame.setVisibility(name.equals("Muzyka")?View.GONE:View.VISIBLE);
-        drive.setVisibility(name.equals("Muzyka")||!prefs.getBoolean("speedWidget",true)?View.GONE:View.VISIBLE);
-        mediaCard.setVisibility(name.equals("Start")&&!prefs.getBoolean("mediaWidget",true)?View.GONE:View.VISIBLE);
+        arrange(name);
         fullMedia=name.equals("Muzyka");
         int available=getResources().getDisplayMetrics().heightPixels;
-        int art=fullMedia?Math.min(d(218),(int)(available*.53f)):Math.min(d(65),(int)(available*.15f));
+        int art=fullMedia?Math.min(d(queueOpen?155:218),(int)(available*.43f)):Math.min(d(65),(int)(available*.15f));
         cover.setLayoutParams(new LinearLayout.LayoutParams(art,art));
         LinearLayout.LayoutParams controlsLayout=new LinearLayout.LayoutParams(-1,d(46));controlsLayout.leftMargin=fullMedia?art+d(10):0;controls.setLayoutParams(controlsLayout);
         title.setTextSize(fullMedia?25:15);artist.setTextSize(fullMedia?17:11);sources.setVisibility(fullMedia?View.VISIBLE:View.GONE);
         sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
-        if(name.equals("Start")&&!prefs.getBoolean("speedWidget",true)&&!prefs.getBoolean("mediaWidget",true))right.setVisibility(View.GONE);
-        int ratio=prefs.getInt("ratio",60);
-        mapFrame.setLayoutParams(new LinearLayout.LayoutParams(0,-1,ratio));
-        right.setLayoutParams(new LinearLayout.LayoutParams(0,-1,100-ratio));
+        shuffle.setVisibility(fullMedia?View.VISIBLE:View.GONE);repeat.setVisibility(fullMedia?View.VISIBLE:View.GONE);queueButton.setVisibility(fullMedia?View.VISIBLE:View.GONE);
         if(name.equals("System")||name.equals("Aplikacje")||name.equals("Garaż"))screen.addView(name.equals("System")?settingsPanel():name.equals("Garaż")?garagePanel():appsPanel(),new FrameLayout.LayoutParams(-1,-1));
         for(int i=0;i<rail.getChildCount();i++){View v=rail.getChildAt(i);if(v instanceof NavIcon)((NavIcon)v).select(name.equals(((NavIcon)v).name));}
     }
     private View settingsPanel(){
         LinearLayout split=row();LinearLayout categories=col();categories.setPadding(d(4),d(4),d(6),d(4));split.addView(categories,new LinearLayout.LayoutParams(d(145),-1));
-        for(String name:new String[]{"Ogólne","Wyświetlacz","Dashboard","Dźwięk","Nawigacja","Pojazd","Prywatność","Informacje"}){TextView item=button(name,()->{settingsCategory=name;show("System");});item.setGravity(Gravity.CENTER_VERTICAL);item.setBackground(name.equals(settingsCategory)?outline(0xff350b16,5,RED):bg(Color.TRANSPARENT,0));categories.addView(item,new LinearLayout.LayoutParams(-1,0,1));}
+        categories.setBackground(outline(CARD,6,BORDER));for(String name:new String[]{"Ogólne","Motywy","Wyświetlacz","Dashboard","Dźwięk","Nawigacja","Pojazd","Prywatność","Informacje"}){TextView item=button(name,()->{settingsCategory=name;show("System");});item.setGravity(Gravity.CENTER_VERTICAL);item.setBackground(name.equals(settingsCategory)?outline(tint(),5,RED):bg(Color.TRANSPARENT,0));categories.addView(item,new LinearLayout.LayoutParams(-1,0,1));}
         ScrollView scroll=new ScrollView(this);LinearLayout l=col();l.setPadding(d(8),d(4),d(8),d(6));scroll.addView(l);split.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
         l.addView(text(settingsCategory,19,WHITE,true));gap(l,8);
         if(settingsCategory.equals("Dashboard")){
-        l.addView(text("Proporcje mapy i multimediów",16,WHITE,true));
-        SeekBar ratio=new SeekBar(this);ratio.setMax(40);ratio.setProgress(prefs.getInt("ratio",60)-30);l.addView(ratio);
-        ratio.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){prefs.edit().putInt("ratio",p+30).apply();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
-        l.addView(button("Układy: 70/30 · 50/50 · 60/40",()->new android.app.AlertDialog.Builder(this).setTitle("Układ Dashboardu").setItems(new String[]{"Mapa 70%","Zrównoważony 50%","Domyślny 60%"},(a,i)->{ratio.setProgress(new int[]{40,20,30}[i]);}).show()));
-        for(String key:new String[]{"speedWidget","mediaWidget"}){Switch toggle=new Switch(this);toggle.setText(key.equals("speedWidget")?"Prędkościomierz":"Widget multimediów");toggle.setChecked(prefs.getBoolean(key,true));toggle.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean(key,on).apply());l.addView(toggle);}
+        dashboardSettings(l);
+        }else if(settingsCategory.equals("Motywy")){
+        themeSettings(l);
         }else if(settingsCategory.equals("Prywatność")){
         Switch w=new Switch(this);w.setText("Pogoda online (Open-Meteo)");w.setChecked(prefs.getBoolean("weather",false));w.setOnCheckedChangeListener((b,on)->{prefs.edit().putBoolean("weather",on).apply();lastWeather=0;if(on)refreshWeather();else weather.setText("");});l.addView(w);
         l.addView(button("Dostęp do lokalizacji",this::requestGps));
@@ -194,12 +248,49 @@ public class MainActivity extends Activity implements LocationListener {
         }else if(settingsCategory.equals("Pojazd")){
         l.addView(button("Otwórz garaż",()->show("Garaż")));
         }else if(settingsCategory.equals("Informacje")){
-        l.addView(text("H3LM Car · Red Precision · 0.4.0",14,MUTED,false));
+        l.addView(text("H3LM Car · 0.5.0",14,MUTED,false));
         l.addView(text("MapLibre • OpenStreetMap • OpenFreeMap",12,MUTED,false));
         }else{
         l.addView(button("Wi-Fi",()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));gap(l,8);
         l.addView(button("Ustaw H3LM jako ekran główny",()->startActivity(new Intent(Settings.ACTION_HOME_SETTINGS))));gap(l,8);
         }return split;
+    }
+    private LinearLayout previewCard(String name,int accent,boolean selected,String kind,Runnable action){
+        LinearLayout card=col();card.setPadding(d(6),d(5),d(6),d(5));card.setBackground(outline(CARD,7,selected?accent:BORDER));card.setOnClickListener(v->action.run());
+        LinearLayout miniature=row();miniature.setBackground(bg(0xff101317,5));card.addView(miniature,new LinearLayout.LayoutParams(-1,d(60)));
+        CockpitGauge g=new CockpitGauge(this);g.palette(accent,0xfff4f4f5,0xff9b9fa5,0xff30343a);g.setSpeed(98);
+        if(kind.equals("Digital Cockpit")){ImageView img=new ImageView(this);img.setImageResource(R.drawable.octavia_blend);img.setScaleType(ImageView.ScaleType.FIT_CENTER);miniature.addView(img,new LinearLayout.LayoutParams(0,-1,1));miniature.addView(g,new LinearLayout.LayoutParams(0,-1,1));}
+        else {LinearLayout symbol=col();symbol.setGravity(Gravity.CENTER);symbol.setBackground(bg(0xff20252d,4));TextView icon=text(kind.equals("Media Focus")?"♫":"▲",25,accent,true);icon.setGravity(Gravity.CENTER);symbol.addView(icon);miniature.addView(symbol,new LinearLayout.LayoutParams(0,-1,1));miniature.addView(g,new LinearLayout.LayoutParams(0,-1,1));}
+        TextView title=text((selected?"✓ ":"")+name,11,WHITE,true);title.setGravity(Gravity.CENTER);title.setSingleLine();card.addView(title,new LinearLayout.LayoutParams(-1,d(24)));return card;
+    }
+    private void themeSettings(LinearLayout l){
+        l.addView(text("Dopasuj wygląd kokpitu",12,MUTED,false));gap(l,5);LinearLayout modes=row();l.addView(modes);
+        for(String mode:new String[]{"Dzienny","Nocny","Auto"}){TextView b=button(mode,()->{prefs.edit().putString("appearance",mode).apply();recreate();});if(mode.equals(prefs.getString("appearance","Nocny"))){b.setBackground(bg(RED,5));b.setTextColor(Color.WHITE);}modes.addView(b,new LinearLayout.LayoutParams(0,d(36),1));gap(modes,4);}
+        gap(l,7);for(int r=0;r<2;r++){LinearLayout line=row();l.addView(line);for(int c=0;c<3;c++){final int idx=r*3+c;int accent=idx==5?prefs.getInt("customColor",ACCENTS[5]):ACCENTS[idx];line.addView(previewCard(THEMES[idx],accent,prefs.getInt("theme",0)==idx,"Navigation",()->{if(idx==5)customTheme();else{prefs.edit().putInt("theme",idx).apply();recreate();}}),new LinearLayout.LayoutParams(0,-2,1));if(c<2)gap(line,7);}gap(l,7);}
+    }
+    private void customTheme(){
+        EditText color=new EditText(this);color.setSingleLine();color.setHint("#E50932");color.setText(String.format(Locale.ROOT,"#%06X",prefs.getInt("customColor",ACCENTS[5])&0xffffff));
+        new android.app.AlertDialog.Builder(this).setTitle("Własny kolor").setView(color).setNegativeButton("Anuluj",null).setPositiveButton("Zastosuj",(d,i)->{try{String value=color.getText().toString().trim();if(!value.matches("#[0-9a-fA-F]{6}"))throw new IllegalArgumentException();prefs.edit().putInt("customColor",Color.parseColor(value)).putInt("theme",5).apply();recreate();}catch(Exception ex){Toast.makeText(this,"Wpisz kolor w formacie #RRGGBB",Toast.LENGTH_SHORT).show();}}).show();
+    }
+    private void dashboardSettings(LinearLayout l){
+        l.addView(text("Wybierz układ lub dopasuj własny",12,MUTED,false));gap(l,5);LinearLayout previews=row();l.addView(previews);
+        for(String preset:new String[]{"Navigation","Digital Cockpit","Media Focus"}){previews.addView(previewCard(preset,RED,preset.equals(prefs.getString("preset","Navigation")),preset,()->{applyPreset(preset);show("System");}),new LinearLayout.LayoutParams(0,-2,1));gap(previews,6);}
+        gap(l,6);l.addView(text("Widżety na Dashboardzie",13,MUTED,true));gap(l,4);
+        for(int r=0;r<2;r++){LinearLayout line=row();l.addView(line);for(int c=0;c<4;c++){int i=r*4+c;Switch toggle=new Switch(this);toggle.setText(WIDGETS[i]);toggle.setTextSize(11);toggle.setTextColor(WHITE);toggle.setChecked(widget(KEYS[i]));toggle.setPadding(d(5),0,d(4),0);toggle.setBackground(outline(CARD,5,BORDER));tintSwitch(toggle);toggle.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean(KEYS[i],on).apply());line.addView(toggle,new LinearLayout.LayoutParams(0,d(36),1));if(c<3)gap(line,4);}gap(l,5);}
+        LinearLayout actions=row();l.addView(actions);TextView edit=button("Edytuj układ",this::editDashboard);edit.setBackground(bg(RED,5));edit.setTextColor(Color.WHITE);actions.addView(edit,new LinearLayout.LayoutParams(0,d(40),1));gap(actions,6);actions.addView(button("Przywróć domyślny",()->{applyPreset("Navigation");show("System");}),new LinearLayout.LayoutParams(0,d(40),1));
+    }
+    private void tintSwitch(Switch s){int[][] states={{android.R.attr.state_checked},{}};s.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{RED,0xffb4b7bd}));}
+    private void applyPreset(String preset){SharedPreferences.Editor e=prefs.edit().putString("preset",preset).putInt("ratio",60);for(String key:KEYS)e.putBoolean(key,false);
+        if(preset.equals("Digital Cockpit"))e.putBoolean("carWidget",true).putBoolean("speedWidget",true).putBoolean("clockWidget",true).putBoolean("weatherWidget",true);
+        else if(preset.equals("Media Focus"))e.putBoolean("mediaWidget",true).putBoolean("mapWidget",true).putBoolean("appsWidget",true);
+        else e.putBoolean("mapWidget",true).putBoolean("mediaWidget",true).putBoolean("speedWidget",true);
+        e.putBoolean("customLayout",false).putString("widgetOrder","mapWidget,mediaWidget,speedWidget,carWidget,clockWidget,weatherWidget,tripWidget,appsWidget").apply();
+    }
+    private void editDashboard(){
+        LinearLayout form=col();form.setPadding(d(16),d(6),d(16),d(6));form.addView(text("Szerokość głównego widżetu",14,Color.WHITE,true));SeekBar ratio=new SeekBar(this);ratio.setMax(40);ratio.setProgress(prefs.getInt("ratio",60)-30);form.addView(ratio);
+        ArrayList<String> order=new ArrayList<>(Arrays.asList(prefs.getString("widgetOrder","mapWidget,mediaWidget,speedWidget,carWidget,clockWidget,weatherWidget,tripWidget,appsWidget").split(",")));
+        LinearLayout list=col();form.addView(list);Runnable[] render=new Runnable[1];render[0]=()->{list.removeAllViews();for(int i=0;i<order.size();i++){final int pos=i;String key=order.get(i);int index=Arrays.asList(KEYS).indexOf(key);if(index<0)continue;LinearLayout line=row();line.addView(text(WIDGETS[index],13,Color.WHITE,false),new LinearLayout.LayoutParams(0,d(32),1));for(int delta:new int[]{-1,1}){TextView move=button(delta<0?"↑":"↓",()->{int target=pos+delta;if(target>=0&&target<order.size()){Collections.swap(order,pos,target);render[0].run();}});line.addView(move,new LinearLayout.LayoutParams(d(42),d(32)));}list.addView(line);}};render[0].run();
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);new android.app.AlertDialog.Builder(this).setTitle("Rozmieszczenie widżetów").setView(scroll).setNegativeButton("Anuluj",null).setPositiveButton("Zapisz",(d,i)->{prefs.edit().putBoolean("customLayout",true).putInt("ratio",ratio.getProgress()+30).putString("widgetOrder",String.join(",",order)).apply();show("System");}).show();
     }
     private View appsPanel(){
         LinearLayout container=col();container.setPadding(d(6),d(6),d(6),d(6));LinearLayout filter=row();container.addView(filter);
@@ -238,17 +329,19 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout split=row();split.setPadding(d(4),d(4),d(4),d(4));
         LinearLayout car=col();car.setPadding(d(12),d(10),d(12),d(10));car.setBackground(outline(CARD,6,BORDER));split.addView(car,new LinearLayout.LayoutParams(0,-1,46));gap(split,8);
         car.addView(text("MÓJ POJAZD",12,RED,true),new LinearLayout.LayoutParams(-1,d(22)));
-        ImageView image=new ImageView(this);image.setImageResource(R.drawable.octavia);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Wizualizacja niebieskiej Škody Octavii");car.addView(image,new LinearLayout.LayoutParams(-1,0,1));
+        ImageView image=new ImageView(this);image.setImageResource(R.drawable.octavia_blend);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Wizualizacja niebieskiej Škody Octavii");car.addView(image,new LinearLayout.LayoutParams(-1,0,1));
         TextView model=text(prefs.getString("car","Škoda Octavia III Combi"),17,WHITE,true);model.setMaxLines(2);car.addView(model);
         car.addView(text(prefs.getString("carDetails","2014 · 1.6 TDI · 81 kW"),12,MUTED,false));gap(car,7);
         car.addView(button("Edytuj profil",this::editCar),new LinearLayout.LayoutParams(-1,d(40)));
         LinearLayout cards=col();split.addView(cards,new LinearLayout.LayoutParams(0,-1,54));
-        LinearLayout first=row();cards.addView(first,new LinearLayout.LayoutParams(-1,0,1));
-        first.addView(garageTile("SERWIS","Przypomnienia",prefs.getString("serviceReminder","Ustaw termin serwisu"),this::reminderDialog),new LinearLayout.LayoutParams(0,-1,1));gap(first,8);
-        LinearLayout trips=garageTile("GPS","Ostatnia podróż",tripText(),this::tripDialog);tripStatus=(TextView)trips.getChildAt(2);first.addView(trips,new LinearLayout.LayoutParams(0,-1,1));gap(cards,8);
-        LinearLayout second=row();cards.addView(second,new LinearLayout.LayoutParams(-1,0,1));
-        second.addView(garageTile("MAPA","Nawigacja","Otwórz mapę",()->show("Mapa")),new LinearLayout.LayoutParams(0,-1,1));gap(second,8);
-        second.addView(garageTile("AUDIO","Radio","Otwórz radio samochodowe",this::launchRadio),new LinearLayout.LayoutParams(0,-1,1));return split;
+        LinearLayout first=col();first.setPadding(d(10),d(7),d(10),d(7));first.setBackground(outline(CARD,6,BORDER));cards.addView(first,new LinearLayout.LayoutParams(-1,0,1));
+        first.addView(text("KOMPUTER PODRÓŻY",13,RED,true));LinearLayout metrics=row();first.addView(metrics,new LinearLayout.LayoutParams(-1,0,1));
+        tripDistance=text("—",19,WHITE,true);tripTime=text("—",19,WHITE,true);tripAverage=text("—",19,WHITE,true);
+        for(int i=0;i<3;i++){LinearLayout metric=col();metric.setGravity(Gravity.CENTER);metric.addView(text(new String[]{"Dystans","Czas jazdy","Średnia prędkość"}[i],11,MUTED,false));TextView v=new TextView[]{tripDistance,tripTime,tripAverage}[i];v.setGravity(Gravity.CENTER);metric.addView(v);metrics.addView(metric,new LinearLayout.LayoutParams(0,-1,1));}
+        TextView tripAction=button(tripActive?"Zakończ pomiar":"Rozpocznij pomiar",this::tripDialog);first.addView(tripAction,new LinearLayout.LayoutParams(-1,d(36)));updateTripStats();gap(cards,8);
+        LinearLayout second=col();second.setPadding(d(10),d(8),d(10),d(8));second.setBackground(outline(CARD,6,BORDER));cards.addView(second,new LinearLayout.LayoutParams(-1,0,1.35f));second.addView(text("PRZYPOMNIENIA SERWISOWE",13,RED,true));gap(second,4);
+        String[] names={"Olej","Rozrząd","Przegląd APK"};for(int i=0;i<names.length;i++){final int idx=i;LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);TextView label=text(names[i],14,WHITE,true);line.addView(label,new LinearLayout.LayoutParams(0,-1,1));TextView value=text(prefs.getString("serviceDate"+i,"Ustaw termin")+"  ›",12,MUTED,false);line.addView(value);line.setOnClickListener(v->setReminder(idx));second.addView(line,new LinearLayout.LayoutParams(-1,0,1));if(i<2){View sep=new View(this);sep.setBackgroundColor(BORDER);second.addView(sep,new LinearLayout.LayoutParams(-1,d(1)));}}
+        return split;
     }
     private LinearLayout garageTile(String tag,String heading,String subtitle,Runnable action){
         LinearLayout tile=col();tile.setPadding(d(12),d(10),d(10),d(10));tile.setGravity(Gravity.CENTER_VERTICAL);tile.setBackground(outline(CARD,6,BORDER));tile.setOnClickListener(v->action.run());tile.setFocusable(true);
@@ -263,12 +356,18 @@ public class MainActivity extends Activity implements LocationListener {
             String[] kinds={"Wymiana oleju","Rozrząd","Przegląd APK","Inny serwis"};Calendar now=Calendar.getInstance();new DatePickerDialog(this,(view,y,m,day)->{String value=kinds[i]+" · "+String.format(Locale.ROOT,"%02d.%02d.%04d",day,m+1,y);prefs.edit().putString("serviceReminder",value).apply();show("Garaż");},now.get(Calendar.YEAR),now.get(Calendar.MONTH),now.get(Calendar.DAY_OF_MONTH)).show();
         }).setNegativeButton("Anuluj",null).show();
     }
+    private void setReminder(int i){Calendar now=Calendar.getInstance();new DatePickerDialog(this,(v,y,m,day)->{prefs.edit().putString("serviceDate"+i,String.format(Locale.ROOT,"%02d.%02d.%04d",day,m+1,y)).apply();show("Garaż");},now.get(Calendar.YEAR),now.get(Calendar.MONTH),now.get(Calendar.DAY_OF_MONTH)).show();}
+    private void updateTripStats(){
+        if(tripDistance==null||tripTime==null||tripAverage==null)return;
+        boolean has=tripActive||prefs.contains("lastTripMetres");float metres=tripActive?tripMetres:prefs.getFloat("lastTripMetres",0);long millis=tripActive?SystemClock.elapsedRealtime()-tripStart:prefs.getLong("lastTripMillis",0);
+        tripDistance.setText(has?String.format(Locale.getDefault(),"%.1f km",metres/1000):"—");tripTime.setText(has?String.format(Locale.ROOT,"%d min",millis/60000):"—");tripAverage.setText(has&&millis>0?String.format(Locale.getDefault(),"%.1f km/h",metres*3600/millis):"—");
+    }
     private String tripText(){return tripActive?String.format(Locale.getDefault(),"Pomiar · %.1f km",tripMetres/1000f):prefs.getString("lastTrip","Brak zapisanej podróży");}
     private void tripDialog(){
         if(tripActive){new android.app.AlertDialog.Builder(this).setTitle("Pomiar podróży").setMessage(tripText()).setNegativeButton("Kontynuuj",null).setPositiveButton("Zakończ",(a,b)->finishTrip()).show();return;}
         new android.app.AlertDialog.Builder(this).setTitle("Ostatnia podróż").setMessage(tripText()+"\n\nPomiar GPS działa, gdy H3LM jest widoczny, i zapisuje tylko dystans oraz czas.").setNegativeButton("Zamknij",null).setPositiveButton("Rozpocznij",(a,b)->{if(!freshLocation()){Toast.makeText(this,"Poczekaj na sygnał GPS",Toast.LENGTH_SHORT).show();requestGps();return;}tripActive=true;tripStart=SystemClock.elapsedRealtime();tripMetres=0;tripPoint=null;show("Garaż");}).show();
     }
-    private void finishTrip(){if(!tripActive)return;long min=Math.max(0,(SystemClock.elapsedRealtime()-tripStart)/60000);prefs.edit().putString("lastTrip",String.format(Locale.getDefault(),"%.1f km · %d min",tripMetres/1000f,min)).apply();tripActive=false;tripPoint=null;if(page.equals("Garaż"))show("Garaż");}
+    private void finishTrip(){if(!tripActive)return;long millis=Math.max(0,SystemClock.elapsedRealtime()-tripStart);prefs.edit().putFloat("lastTripMetres",tripMetres).putLong("lastTripMillis",millis).putString("lastTrip",String.format(Locale.getDefault(),"%.1f km · %d min",tripMetres/1000f,millis/60000)).apply();tripActive=false;tripPoint=null;if(page.equals("Garaż"))show("Garaż");}
     private void addService(){
         LinearLayout form=col();form.setPadding(d(20),0,d(20),0);
         EditText task=new EditText(this);task.setHint("Co wykonano?");form.addView(task);
@@ -281,7 +380,7 @@ public class MainActivity extends Activity implements LocationListener {
             prefs.edit().putString("serviceLog",row+"\n\n"+prefs.getString("serviceLog","")).apply();show("Garaż");
         }).show();
     }
-    private void applyStyle(){if(mapReady)map.setStyle("https://tiles.openfreemap.org/styles/"+(prefs.getBoolean("light",false)?"liberty":"fiord"));}
+    private void applyStyle(){if(mapReady)map.setStyle("https://tiles.openfreemap.org/styles/"+(prefs.getBoolean("light",dayMode)?"liberty":"fiord"));}
     private void zoom(int delta){if(map!=null)map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.zoomBy(delta),250);}
     private void center(){if(map!=null&&lastLocation!=null)map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(new LatLng(lastLocation.getLatitude(),lastLocation.getLongitude())),350);}
     private void search(){EditText e=new EditText(this);e.setSingleLine();e.setHint("Adres lub miejsce");new android.app.AlertDialog.Builder(this).setTitle("Dokąd jedziemy?").setView(e).setNegativeButton("Anuluj",null).setNeutralButton("Otwórz w innej aplikacji",(a,b)->externalQuery(e.getText().toString())).setPositiveButton("Szukaj",(a,b)->geocode(e.getText().toString().trim())).show();}
@@ -317,15 +416,37 @@ public class MainActivity extends Activity implements LocationListener {
     private void refreshMedia(){try{
         MediaSessionManager mgr=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
         List<MediaController> sessions=mgr.getActiveSessions(new ComponentName(this,MediaAccess.class));media=null;
-        for(MediaController c:sessions){if(media==null)media=c;if(c.getPlaybackState()!=null&&c.getPlaybackState().getState()==PlaybackState.STATE_PLAYING){media=c;break;}}
-        if(media==null){title.setText("Brak odtwarzania");artist.setText("Uruchom swoją muzykę");play.setText("▶");resetProgress();sourceLabel.setText("MULTIMEDIA");if(lastCover!=null){lastCover=null;cover.setImageResource(R.drawable.brand);}return;}
+        for(MediaController c:sessions){if(c.getPackageName().equals(preferredMedia)){media=c;break;}}
+        if(media==null)for(MediaController c:sessions){if(media==null)media=c;if(c.getPlaybackState()!=null&&c.getPlaybackState().getState()==PlaybackState.STATE_PLAYING){media=c;break;}}
+        if(media==null){title.setText("Brak odtwarzania");artist.setText("Uruchom swoją muzykę");play.setText("▶");resetProgress();sourceLabel.setText("MULTIMEDIA");if(lastCover!=null){lastCover=null;cover.setImageResource(R.drawable.brand);}mediaCard.setBackground(outline(CARD,6,BORDER));renderQueue();return;}
         MediaMetadata m=media.getMetadata();String t=m==null?null:m.getString(MediaMetadata.METADATA_KEY_TITLE),a=m==null?null:m.getString(MediaMetadata.METADATA_KEY_ARTIST);
         title.setText(t==null?"Odtwarzacz":t);artist.setText(a==null?media.getPackageName():a);play.setText(media.getPlaybackState()!=null&&media.getPlaybackState().getState()==PlaybackState.STATE_PLAYING?"Ⅱ":"▶");
         sourceLabel.setText(media.getPackageName().equals("com.spotify.music")?"SPOTIFY":"MULTIMEDIA");
         PlaybackState state=media.getPlaybackState();long total=m==null?0:m.getLong(MediaMetadata.METADATA_KEY_DURATION);
         if(state!=null&&total>0&&state.getPosition()>=0){long pos=state.getPosition();if(state.getState()==PlaybackState.STATE_PLAYING)pos+=(long)((SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed());pos=Math.max(0,Math.min(total,pos));if(!seeking)progress.setProgress((int)(pos*1000/total));progress.setEnabled((state.getActions()&PlaybackState.ACTION_SEEK_TO)!=0);elapsed.setText(time(pos));duration.setText(time(total));}else resetProgress();
         Bitmap art=m==null?null:m.getBitmap(MediaMetadata.METADATA_KEY_ART);if(art==null&&m!=null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art!=lastCover){lastCover=art;if(art==null)cover.setImageResource(R.drawable.brand);else cover.setImageBitmap(art);}
-    }catch(SecurityException ex){title.setText("Podłącz multimedia");artist.setText("Dotknij ▶, aby nadać dostęp");media=null;resetProgress();}}
+        if(fullMedia&&art!=null&&!dayMode){try{int pixel=art.getPixel(art.getWidth()/2,art.getHeight()/2);int shade=Color.rgb(Color.red(pixel)/5,Color.green(pixel)/5,Color.blue(pixel)/5);GradientDrawable backdrop=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{shade,CARD});backdrop.setCornerRadius(d(6));mediaCard.setBackground(backdrop);}catch(IllegalStateException ex){mediaCard.setBackground(outline(CARD,6,BORDER));}}else mediaCard.setBackground(outline(CARD,6,BORDER));
+        shuffle.setEnabled(findCustomAction("shuffle")!=null);repeat.setEnabled(findCustomAction("repeat")!=null);shuffle.setAlpha(shuffle.isEnabled()?1f:.42f);repeat.setAlpha(repeat.isEnabled()?1f:.42f);renderQueue();
+    }catch(SecurityException ex){title.setText("Podłącz multimedia");artist.setText("Dotknij ▶, aby nadać dostęp");media=null;resetProgress();renderQueue();}}
+    private void selectSource(int i){
+        if(i==0||i==1){preferredMedia=i==0?"com.spotify.music":"com.google.android.apps.youtube.music";launchPackage(preferredMedia);}
+        else if(i==2){preferredMedia="";startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));}
+        else if(i==3){preferredMedia=prefs.getString("radioPackage","");launchRadio();}
+        else{preferredMedia="";try{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");startActivityForResult(pick,20);}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak dostępu do plików",Toast.LENGTH_SHORT).show();}}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==20&&result==RESULT_OK&&data!=null&&data.getData()!=null){try{Intent playFile=new Intent(Intent.ACTION_VIEW).setDataAndType(data.getData(),"audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(playFile);}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak odtwarzacza plików audio",Toast.LENGTH_SHORT).show();}}}
+    private PlaybackState.CustomAction findCustomAction(String keyword){if(media==null||media.getPlaybackState()==null||media.getPlaybackState().getCustomActions()==null)return null;for(PlaybackState.CustomAction action:media.getPlaybackState().getCustomActions()){String name=(action.getName()+" "+action.getAction()).toLowerCase(Locale.ROOT);if(name.contains(keyword))return action;}return null;}
+    private void customMediaAction(String keyword){PlaybackState.CustomAction action=findCustomAction(keyword);if(action==null){Toast.makeText(this,"Źródło nie udostępnia tej funkcji",Toast.LENGTH_SHORT).show();return;}try{media.getTransportControls().sendCustomAction(action.getAction(),action.getExtras());}catch(Exception ignored){}}
+    private void renderQueue(){
+        if(queuePanel==null)return;List<android.media.session.MediaSession.QueueItem> items=media==null?null:media.getQueue();long current=media==null||media.getPlaybackState()==null?-1:media.getPlaybackState().getActiveQueueItemId();
+        StringBuilder signature=new StringBuilder().append(current);if(items!=null)for(android.media.session.MediaSession.QueueItem item:items)signature.append(item.getQueueId()).append(item.getDescription().getTitle());
+        if(queueSignature.equals(signature.toString()))return;queueSignature=signature.toString();queuePanel.removeAllViews();
+        LinearLayout header=row();header.addView(text("Kolejka",17,WHITE,true),new LinearLayout.LayoutParams(0,d(36),1));header.addView(button("×",()->{queueOpen=false;show("Muzyka");}),new LinearLayout.LayoutParams(d(40),d(36)));queuePanel.addView(header);gap(queuePanel,5);
+        if(items==null||items.isEmpty()){queuePanel.addView(text("Odtwarzacz nie udostępnia kolejki.",12,MUTED,false));return;}
+        ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);queuePanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        for(android.media.session.MediaSession.QueueItem item:items){android.media.MediaDescription desc=item.getDescription();LinearLayout line=row();line.setPadding(d(6),d(5),d(6),d(5));line.setGravity(Gravity.CENTER_VERTICAL);line.setBackground(outline(item.getQueueId()==current?tint():CARD,5,item.getQueueId()==current?RED:BORDER));ImageView icon=new ImageView(this);if(desc.getIconBitmap()!=null)icon.setImageBitmap(desc.getIconBitmap());else icon.setImageResource(R.drawable.brand);icon.setScaleType(ImageView.ScaleType.CENTER_CROP);line.addView(icon,new LinearLayout.LayoutParams(d(36),d(36)));gap(line,6);LinearLayout info=col();TextView name=text(String.valueOf(desc.getTitle()),12,WHITE,true);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);if(desc.getSubtitle()!=null)info.addView(text(desc.getSubtitle().toString(),10,MUTED,false));line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            line.setOnClickListener(v->{if(media!=null&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)!=0)media.getTransportControls().skipToQueueItem(item.getQueueId());else Toast.makeText(this,"Źródło nie pozwala zmienić kolejki",Toast.LENGTH_SHORT).show();});list.addView(line,new LinearLayout.LayoutParams(-1,d(48)));gap(list,5);}
+    }
     private String time(long ms){long s=ms/1000;return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
     private void resetProgress(){if(!seeking)progress.setProgress(0);progress.setEnabled(false);elapsed.setText("—");duration.setText("—");}
     private void transport(int action){if(media==null){if(action==1)startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));else show("Aplikacje");return;}MediaController.TransportControls c=media.getTransportControls();if(action==0)c.skipToPrevious();else if(action==2)c.skipToNext();else if(media.getPlaybackState()!=null&&media.getPlaybackState().getState()==PlaybackState.STATE_PLAYING)c.pause();else c.play();}
@@ -343,6 +464,6 @@ public class MainActivity extends Activity implements LocationListener {
     @Override public void onStop(){started=false;mapView.onStop();super.onStop();}
     @Override public void onDestroy(){network.shutdownNow();mapView.onDestroy();super.onDestroy();}
     @Override public void onLowMemory(){super.onLowMemory();mapView.onLowMemory();}
-    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);mapView.onSaveInstanceState(b);}
+    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("page",page);b.putString("settingsCategory",settingsCategory);mapView.onSaveInstanceState(b);}
     @Override public void onBackPressed(){if(!page.equals("Start"))show("Start");}
 }
