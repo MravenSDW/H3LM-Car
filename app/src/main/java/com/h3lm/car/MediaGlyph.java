@@ -2,10 +2,10 @@ package com.h3lm.car;
 
 import android.content.Context;
 import android.graphics.*;
-import android.widget.TextView;
+import androidx.appcompat.widget.AppCompatTextView;
 
 /** Vector transport icons, independent of the device's emoji fonts. */
-final class MediaGlyph extends TextView {
+final class MediaGlyph extends AppCompatTextView {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final String kind;
     private final int color;
