@@ -1,6 +1,6 @@
 # H3LM Car
 
-## 0.9.0 — UI refinement (release blocked pending original signer)
+## 0.9.0 — UI refinement and persistent signing transition
 
 - Responsive landscape dimensions and adaptive labels; symmetric settings cards.
 - Garage now has separate Vehicle and Service tabs, with a 1645×956 transparent blue Octavia illustration and unchanged service records/profile.
@@ -9,7 +9,7 @@
 - Google Navigation uses the SDK's tilted follow-camera during guidance; duplicate recenter controls disabled and connection status exposed. Actual Google service still needs device authorization.
 - Installed-app grid stays 6×2 with larger original icons, adaptive multi-line captions, swipe pages and compact indicators.
 - No package, preference schema or credential-store changes; existing data is retained if Android accepts the update.
-- **Release gate:** only a key matching 0.8.0 SHA-1 68:87:27:5F:2A:62:9F:0A:88:FF:12:2F:CB:A8:47:E9:06:44:A2:F9 is accepted. Without it CI only builds unsigned for internal verification, never creates or uploads a replacement signed APK. No GitHub release is published.
+- **Signing transition:** the owner approved a one-time reinstall because the previous temporary signing private key was unavailable. Future signed builds must match persistent SHA-1 89:F1:95:B8:0E:5F:01:CD:07:CB:88:33:A8:2C:3E:31:50:BF:6A:FA. Without the matching configured key the CI performs unsigned verification only. No private material is stored in git. Back up settings before uninstalling; not all data is exportable.
 
 ## 0.8.0 — premium native UI and service integrations
 

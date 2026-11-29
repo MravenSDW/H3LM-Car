@@ -29,13 +29,13 @@ jobs:
           H3LM_SIGNING_ALIAS: ${{ secrets.H3LM_SIGNING_ALIAS }}
           H3LM_SIGNING_KEY_PASSWORD: ${{ secrets.H3LM_SIGNING_KEY_PASSWORD }}
         run: |
-          if [ -n "$H3LM_SIGNING_B64" ]; then
+          if [ "$GITHUB_EVENT_NAME" != 'pull_request' ] && [ "$GITHUB_REF" = 'refs/heads/feature/h3lm-2.0-modernization' ] && [ -n "$H3LM_SIGNING_B64" ]; then
             test -n "$H3LM_SIGNING_PASSWORD"
             umask 077
             printf '%s' "$H3LM_SIGNING_B64" | base64 --decode > "$RUNNER_TEMP/h3lm-signing.p12"
             cert=$(keytool -exportcert -keystore "$RUNNER_TEMP/h3lm-signing.p12" -storepass:env H3LM_SIGNING_PASSWORD -alias "${H3LM_SIGNING_ALIAS:-h3lm}" | openssl dgst -sha1 -r | awk '{print toupper($1)}')
-            if [ "$cert" != "6887275F2A629F0A88FF122FCBA847E90644A2F9" ]; then
-              echo "::error::Signing certificate does not match installed 0.8.0. No APK will be issued."
+            if [ "$cert" != "89F195B80E5F01CD07CB8833A82C3E3150BF6AFA" ]; then
+              echo "::error::Signing certificate does not match the approved persistent H3LM certificate. No APK will be issued."
               exit 1
             fi
             echo "H3LM_SIGNING_FILE=$RUNNER_TEMP/h3lm-signing.p12" >> "$GITHUB_ENV"
@@ -43,7 +43,7 @@ jobs:
             echo "Stable signing enabled."
           else
             echo "can_sign=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Original signing key is unavailable. Performing unsigned verification only; no APK artifact or release."
+            echo "::warning::Persistent signing key is unavailable for this event. Performing unsigned verification only; no APK artifact or release."
           fi
       - name: Unsigned code and build verification
         if: steps.signing.outputs.can_sign == 'false'
@@ -56,12 +56,12 @@ jobs:
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
           H3LM_SIGNING_ALIAS: ${{ secrets.H3LM_SIGNING_ALIAS }}
           H3LM_SIGNING_KEY_PASSWORD: ${{ secrets.H3LM_SIGNING_KEY_PASSWORD }}
-      - name: Verify APK signer against installed 0.8.0 certificate
+      - name: Verify APK signer against persistent H3LM certificate
         if: steps.signing.outputs.can_sign == 'true'
         run: |
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -n "$signer"
-          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i 'Signer #1 certificate SHA-1 digest: 6887275f2a629f0a88ff122fcba847e90644a2f9'
+          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i 'Signer #1 certificate SHA-1 digest: 89f195b80e5f01cd07cb8833a82c3e3150bf6afa'
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.can_sign == 'true'
         with:
