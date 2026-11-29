@@ -3,7 +3,11 @@
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
 
-## Wersja 0.3.0 — Red Precision UI
+## Wersja 0.4.0 — Red Precision Garage
+
+- Uproszczony garaż z wizualizacją Octavii, profilem, terminem serwisu oraz skrótami mapy i radia.
+- Opcjonalny pomiar ostatniej podróży GPS, tylko w trakcie korzystania z H3LM, bez zapisu lokalizacji i śladu trasy.
+- Usunięto formularze kosztów i rachunków z interfejsu.
 
 - Nowy kompaktowy pasek ikon, wspólny nagłówek, cyfrowy zegar GPS z segmentowym łukiem.
 - Czytelniejsza mapa Fiord, półprzezroczyste kontrolki i karta celu tylko po jego wybraniu.

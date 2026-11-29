@@ -2,6 +2,7 @@ package com.h3lm.car;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DatePickerDialog;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -38,6 +39,11 @@ public class MainActivity extends Activity implements LocationListener {
     private SeekBar progress;
     private boolean seeking, fullMedia;
     private String settingsCategory="Ogólne";
+    private boolean tripActive=false;
+    private long tripStart;
+    private float tripMetres;
+    private Location tripPoint;
+    private TextView tripStatus;
     private ImageView cover;
     private Bitmap lastCover;
     private Marker gpsMarker, destinationMarker;
@@ -188,7 +194,7 @@ public class MainActivity extends Activity implements LocationListener {
         }else if(settingsCategory.equals("Pojazd")){
         l.addView(button("Otwórz garaż",()->show("Garaż")));
         }else if(settingsCategory.equals("Informacje")){
-        l.addView(text("H3LM Car · Red Precision · 0.3.0",14,MUTED,false));
+        l.addView(text("H3LM Car · Red Precision · 0.4.0",14,MUTED,false));
         l.addView(text("MapLibre • OpenStreetMap • OpenFreeMap",12,MUTED,false));
         }else{
         l.addView(button("Wi-Fi",()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));gap(l,8);
@@ -229,16 +235,40 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void setBrightness(){WindowManager.LayoutParams attrs=getWindow().getAttributes();attrs.screenBrightness=prefs.getInt("brightness",100)/100f;getWindow().setAttributes(attrs);}
     private View garagePanel(){
-        ScrollView scroll=new ScrollView(this);LinearLayout l=col();l.setPadding(d(16),d(12),d(16),d(12));scroll.addView(l);
-        l.addView(text("Garaż",28,WHITE,true));gap(l,8);
-        l.addView(text(prefs.getString("car","Škoda Octavia III Combi · 2014"),20,WHITE,true));gap(l,6);
-        l.addView(button("Edytuj profil pojazdu",()->{EditText input=new EditText(this);input.setText(prefs.getString("car","Škoda Octavia III Combi · 2014"));new android.app.AlertDialog.Builder(this).setTitle("Profil pojazdu").setView(input).setNegativeButton("Anuluj",null).setPositiveButton("Zapisz",(a,b)->{prefs.edit().putString("car",input.getText().toString()).apply();show("Garaż");}).show();}));gap(l,8);
-        l.addView(text("Dziennik serwisowy",18,RED,true));gap(l,8);
-        l.addView(button("+ Dodaj wpis",this::addService));gap(l,8);
-        String log=prefs.getString("serviceLog","");
-        l.addView(text(log.isEmpty()?"Brak wpisów. Dodaj naprawę, wymianę oleju lub koszt.":log,16,WHITE,false));
-        l.addView(text("Dane wpisywane ręcznie — brak odczytu OBD i CAN.",13,MUTED,false));return scroll;
+        LinearLayout split=row();split.setPadding(d(4),d(4),d(4),d(4));
+        LinearLayout car=col();car.setPadding(d(12),d(10),d(12),d(10));car.setBackground(outline(CARD,6,BORDER));split.addView(car,new LinearLayout.LayoutParams(0,-1,46));gap(split,8);
+        car.addView(text("MÓJ POJAZD",12,RED,true),new LinearLayout.LayoutParams(-1,d(22)));
+        ImageView image=new ImageView(this);image.setImageResource(R.drawable.octavia);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Wizualizacja niebieskiej Škody Octavii");car.addView(image,new LinearLayout.LayoutParams(-1,0,1));
+        TextView model=text(prefs.getString("car","Škoda Octavia III Combi"),17,WHITE,true);model.setMaxLines(2);car.addView(model);
+        car.addView(text(prefs.getString("carDetails","2014 · 1.6 TDI · 81 kW"),12,MUTED,false));gap(car,7);
+        car.addView(button("Edytuj profil",this::editCar),new LinearLayout.LayoutParams(-1,d(40)));
+        LinearLayout cards=col();split.addView(cards,new LinearLayout.LayoutParams(0,-1,54));
+        LinearLayout first=row();cards.addView(first,new LinearLayout.LayoutParams(-1,0,1));
+        first.addView(garageTile("SERWIS","Przypomnienia",prefs.getString("serviceReminder","Ustaw termin serwisu"),this::reminderDialog),new LinearLayout.LayoutParams(0,-1,1));gap(first,8);
+        LinearLayout trips=garageTile("GPS","Ostatnia podróż",tripText(),this::tripDialog);tripStatus=(TextView)trips.getChildAt(2);first.addView(trips,new LinearLayout.LayoutParams(0,-1,1));gap(cards,8);
+        LinearLayout second=row();cards.addView(second,new LinearLayout.LayoutParams(-1,0,1));
+        second.addView(garageTile("MAPA","Nawigacja","Otwórz mapę",()->show("Mapa")),new LinearLayout.LayoutParams(0,-1,1));gap(second,8);
+        second.addView(garageTile("AUDIO","Radio","Otwórz radio samochodowe",this::launchRadio),new LinearLayout.LayoutParams(0,-1,1));return split;
     }
+    private LinearLayout garageTile(String tag,String heading,String subtitle,Runnable action){
+        LinearLayout tile=col();tile.setPadding(d(12),d(10),d(10),d(10));tile.setGravity(Gravity.CENTER_VERTICAL);tile.setBackground(outline(CARD,6,BORDER));tile.setOnClickListener(v->action.run());tile.setFocusable(true);
+        tile.addView(text(tag,11,RED,true));TextView h=text(heading,17,WHITE,true);h.setMaxLines(2);tile.addView(h);TextView sub=text(subtitle,12,MUTED,false);sub.setMaxLines(3);tile.addView(sub);return tile;
+    }
+    private void editCar(){
+        LinearLayout form=col();form.setPadding(d(20),0,d(20),0);EditText name=new EditText(this);name.setText(prefs.getString("car","Škoda Octavia III Combi"));form.addView(name);EditText details=new EditText(this);details.setText(prefs.getString("carDetails","2014 · 1.6 TDI · 81 kW"));form.addView(details);
+        new android.app.AlertDialog.Builder(this).setTitle("Profil pojazdu").setView(form).setNegativeButton("Anuluj",null).setPositiveButton("Zapisz",(a,b)->{prefs.edit().putString("car",name.getText().toString().trim()).putString("carDetails",details.getText().toString().trim()).apply();show("Garaż");}).show();
+    }
+    private void reminderDialog(){
+        new android.app.AlertDialog.Builder(this).setTitle("Przypomnienie serwisowe").setItems(new String[]{"Wymiana oleju","Rozrząd","Przegląd APK","Inny serwis"},(a,i)->{
+            String[] kinds={"Wymiana oleju","Rozrząd","Przegląd APK","Inny serwis"};Calendar now=Calendar.getInstance();new DatePickerDialog(this,(view,y,m,day)->{String value=kinds[i]+" · "+String.format(Locale.ROOT,"%02d.%02d.%04d",day,m+1,y);prefs.edit().putString("serviceReminder",value).apply();show("Garaż");},now.get(Calendar.YEAR),now.get(Calendar.MONTH),now.get(Calendar.DAY_OF_MONTH)).show();
+        }).setNegativeButton("Anuluj",null).show();
+    }
+    private String tripText(){return tripActive?String.format(Locale.getDefault(),"Pomiar · %.1f km",tripMetres/1000f):prefs.getString("lastTrip","Brak zapisanej podróży");}
+    private void tripDialog(){
+        if(tripActive){new android.app.AlertDialog.Builder(this).setTitle("Pomiar podróży").setMessage(tripText()).setNegativeButton("Kontynuuj",null).setPositiveButton("Zakończ",(a,b)->finishTrip()).show();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Ostatnia podróż").setMessage(tripText()+"\n\nPomiar GPS działa, gdy H3LM jest widoczny, i zapisuje tylko dystans oraz czas.").setNegativeButton("Zamknij",null).setPositiveButton("Rozpocznij",(a,b)->{if(!freshLocation()){Toast.makeText(this,"Poczekaj na sygnał GPS",Toast.LENGTH_SHORT).show();requestGps();return;}tripActive=true;tripStart=SystemClock.elapsedRealtime();tripMetres=0;tripPoint=null;show("Garaż");}).show();
+    }
+    private void finishTrip(){if(!tripActive)return;long min=Math.max(0,(SystemClock.elapsedRealtime()-tripStart)/60000);prefs.edit().putString("lastTrip",String.format(Locale.getDefault(),"%.1f km · %d min",tripMetres/1000f,min)).apply();tripActive=false;tripPoint=null;if(page.equals("Garaż"))show("Garaż");}
     private void addService(){
         LinearLayout form=col();form.setPadding(d(20),0,d(20),0);
         EditText task=new EditText(this);task.setHint("Co wykonano?");form.addView(task);
@@ -302,14 +332,14 @@ public class MainActivity extends Activity implements LocationListener {
     private void requestGps(){if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},10);}else startGps();}
     private void startGps(){if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;try{locations.removeUpdates(this);locations.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,this);}catch(SecurityException|IllegalArgumentException ex){gps.setText("GPS · niedostępny");}}
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==10&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)startGps();}
-    @Override public void onLocationChanged(Location l){lastLocation=l;gps.setText("GPS · dokładność "+Math.round(l.getAccuracy())+" m");statusGps.setText("GPS ●");statusGps.setTextColor(0xff65c879);gauge.setSpeed(l.hasSpeed()?Math.round(l.getSpeed()*3.6f):-1);if(map!=null){LatLng p=new LatLng(l.getLatitude(),l.getLongitude());if(gpsMarker==null)gpsMarker=map.addMarker(new MarkerOptions().position(p).title("Moja pozycja").icon(locationIcon()));else gpsMarker.setPosition(p);}if(follow)center();if(prefs.getBoolean("weather",false)&&lastWeather==0)refreshWeather();}
+    @Override public void onLocationChanged(Location l){lastLocation=l;gps.setText("GPS · dokładność "+Math.round(l.getAccuracy())+" m");statusGps.setText("GPS ●");statusGps.setTextColor(0xff65c879);gauge.setSpeed(l.hasSpeed()?Math.round(l.getSpeed()*3.6f):-1);if(map!=null){LatLng p=new LatLng(l.getLatitude(),l.getLongitude());if(gpsMarker==null)gpsMarker=map.addMarker(new MarkerOptions().position(p).title("Moja pozycja").icon(locationIcon()));else gpsMarker.setPosition(p);}if(follow)center();if(prefs.getBoolean("weather",false)&&lastWeather==0)refreshWeather();if(tripActive&&l.hasAccuracy()&&l.getAccuracy()<=25){if(tripPoint!=null){float distance=tripPoint.distanceTo(l);double seconds=(l.getElapsedRealtimeNanos()-tripPoint.getElapsedRealtimeNanos())/1e9;if(seconds>0&&seconds<=15&&distance>=3&&distance/seconds<=80)tripMetres+=distance;}tripPoint=new Location(l);if(tripStatus!=null&&page.equals("Garaż"))tripStatus.setText(tripText());}}
     private Icon locationIcon(){int size=d(28);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);android.graphics.Canvas c=new android.graphics.Canvas(b);android.graphics.Paint p=new android.graphics.Paint(3);android.graphics.Path arrow=new android.graphics.Path();arrow.moveTo(size*.5f,size*.06f);arrow.lineTo(size*.91f,size*.9f);arrow.lineTo(size*.5f,size*.70f);arrow.lineTo(size*.09f,size*.9f);arrow.close();p.setColor(RED);c.drawPath(arrow,p);p.setColor(WHITE);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(d(1.5f));c.drawPath(arrow,p);return IconFactory.getInstance(this).fromBitmap(b);}
     @Override public void onProviderEnabled(String p){}
     @Override public void onProviderDisabled(String p){lastLocation=null;gauge.setSpeed(-1);statusGps.setText("GPS —");statusGps.setTextColor(MUTED);}
     @Override public void onStatusChanged(String p,int s,Bundle e){}
     @Override public void onStart(){super.onStart();mapView.onStart();started=true;}
     @Override public void onResume(){super.onResume();mapView.onResume();active=true;setBrightness();handler.post(tick);if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)startGps();else if(!prefs.getBoolean("asked",false)){prefs.edit().putBoolean("asked",true).apply();requestGps();}}
-    @Override public void onPause(){active=false;handler.removeCallbacks(tick);if(locations!=null)locations.removeUpdates(this);mapView.onPause();super.onPause();}
+    @Override public void onPause(){active=false;handler.removeCallbacks(tick);if(tripActive)finishTrip();if(locations!=null)locations.removeUpdates(this);mapView.onPause();super.onPause();}
     @Override public void onStop(){started=false;mapView.onStop();super.onStop();}
     @Override public void onDestroy(){network.shutdownNow();mapView.onDestroy();super.onDestroy();}
     @Override public void onLowMemory(){super.onLowMemory();mapView.onLowMemory();}
