@@ -30,10 +30,16 @@ jobs:
           H3LM_SIGNING_KEY_PASSWORD: ${{ secrets.H3LM_SIGNING_KEY_PASSWORD }}
         run: |
           if [ "$GITHUB_EVENT_NAME" != 'pull_request' ] && [ "$GITHUB_REF" = 'refs/heads/feature/h3lm-2.0-modernization' ] && [ -n "$H3LM_SIGNING_B64" ]; then
+            set -o pipefail
+            export H3LM_SIGNING_PASSWORD="$(printf '%s' "$H3LM_SIGNING_PASSWORD" | tr -d '\r\n')"
             test -n "$H3LM_SIGNING_PASSWORD"
             umask 077
-            printf '%s' "$H3LM_SIGNING_B64" | base64 --decode > "$RUNNER_TEMP/h3lm-signing.p12"
-            cert=$(keytool -exportcert -keystore "$RUNNER_TEMP/h3lm-signing.p12" -storepass:env H3LM_SIGNING_PASSWORD -alias "${H3LM_SIGNING_ALIAS:-h3lm}" | openssl dgst -sha1 -r | awk '{print toupper($1)}')
+            printf '%s' "$H3LM_SIGNING_B64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/h3lm-signing.p12"
+            if ! keytool -exportcert -keystore "$RUNNER_TEMP/h3lm-signing.p12" -storepass:env H3LM_SIGNING_PASSWORD -alias "${H3LM_SIGNING_ALIAS:-h3lm}" -file "$RUNNER_TEMP/h3lm-signing.cer" >/dev/null 2>&1; then
+              echo "::error::Unable to open signing keystore. Verify that both complete secret values were copied correctly."
+              exit 1
+            fi
+            cert=$(openssl dgst -sha1 -r "$RUNNER_TEMP/h3lm-signing.cer" | awk '{print toupper($1)}')
             if [ "$cert" != "89F195B80E5F01CD07CB8833A82C3E3150BF6AFA" ]; then
               echo "::error::Signing certificate does not match the approved persistent H3LM certificate. No APK will be issued."
               exit 1
@@ -50,7 +56,9 @@ jobs:
         env:
           H3LM_UNSIGNED_CHECK: 'true'
         run: gradle :app:assembleDebug :app:lintDebug
-      - run: gradle :app:assembleDebug
+      - run: |
+          export H3LM_SIGNING_PASSWORD="$(printf '%s' "$H3LM_SIGNING_PASSWORD" | tr -d '\r\n')"
+          gradle :app:assembleDebug
         if: steps.signing.outputs.can_sign == 'true'
         env:
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
@@ -67,7 +75,9 @@ jobs:
         with:
           name: H3LM-Car-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - run: gradle :app:lintDebug
+      - run: |
+          export H3LM_SIGNING_PASSWORD="$(printf '%s' "$H3LM_SIGNING_PASSWORD" | tr -d '\r\n')"
+          gradle :app:lintDebug
         if: steps.signing.outputs.can_sign == 'true'
         env:
           H3LM_SIGNING_PASSWORD: ${{ secrets.H3LM_SIGNING_PASSWORD }}
@@ -76,7 +86,7 @@ jobs:
       - name: Remove runner signing file
         if: always()
         run: |
-          rm -f -- "$RUNNER_TEMP/h3lm-signing.p12"
+          rm -f -- "$RUNNER_TEMP/h3lm-signing.p12" "$RUNNER_TEMP/h3lm-signing.cer"
   emulator:
     needs: build
     if: needs.build.outputs.can_sign == 'true'
