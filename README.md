@@ -9,6 +9,12 @@
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
 
+## Wersja 0.6.0 — Harmonogram i biblioteka
+
+- Profil Octavia III 1.6 TDI: ręczny przebieg, edytowalne interwały kilometrowe i czasowe, historia serwisu oraz ważność APK i ubezpieczenia.
+- Wstępne interwały QI4 dla europejskiego profilu CRKB; koniecznie potwierdzić kod silnika/VIN i książkę serwisową. Nieznany przebieg lub termin pozostaje niewypełniony.
+- Muzyka: zakładki Odtwarzacz, Albumy, Playlisty i Ulubione H3LM. Pełną zewnętrzną bibliotekę otwiera odpowiednia aplikacja; dane dostępne z sesji są prezentowane w H3LM.
+
 ## Wersja 0.5.1 — Muzyka
 
 - Pełnoekranowy odtwarzacz z większą okładką, rozmytym tłem z okładki i uporządkowanym sterowaniem.
