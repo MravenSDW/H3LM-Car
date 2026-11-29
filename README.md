@@ -3,7 +3,13 @@
 Nowy, niezależny projekt Android dla poziomych jednostek samochodowych Junsun.
 Identyfikator: `com.h3lm.car` (oddzielny od poprzedniego launchera).
 
-## Wersja 0.2.0 — wersja do testów na radiu
+## Wersja 0.3.0 — Red Precision UI
+
+- Nowy kompaktowy pasek ikon, wspólny nagłówek, cyfrowy zegar GPS z segmentowym łukiem.
+- Czytelniejsza mapa Fiord, półprzezroczyste kontrolki i karta celu tylko po jego wybraniu.
+- Pełny ekran muzyki z okładką, paskiem postępu, czasem i wyborem źródła.
+- Ujednolicone kafelki aplikacji z wyszukiwaniem i filtrem ulubionych.
+- Ustawienia pogrupowane w kategorie.
 
 - Dashboard 60/40 z zapisywanymi proporcjami.
 - Interaktywna mapa MapLibre i OpenFreeMap, jasny/ciemny motyw.
