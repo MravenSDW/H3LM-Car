@@ -11,7 +11,7 @@ final class NavIcon extends View{
     void select(boolean s){selected=s;invalidate();}
     private void line(Canvas c,float... a){Path path=new Path();path.moveTo(a[0],a[1]);for(int i=2;i<a.length;i+=2)path.lineTo(a[i],a[i+1]);c.drawPath(path,p);}
     @Override protected void onDraw(Canvas c){
-        float w=getWidth(),h=getHeight();if(selected){p.setStyle(Paint.Style.FILL);p.setColor((accent&0x00ffffff)|0x35000000);c.drawRect(0,0,w,h,p);p.setColor(accent);c.drawRect(w-3,0,w,h,p);}
+        float w=getWidth(),h=getHeight();if(selected){RectF tile=new RectF(w*.10f,h*.10f,w*.90f,h*.90f);p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(tile.left,tile.top,tile.right,tile.bottom,new int[]{(accent&0xffffff)|0x50000000,(accent&0xffffff)|0x15000000},null,Shader.TileMode.CLAMP));c.drawRoundRect(tile,w*.15f,w*.15f,p);p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor((accent&0xffffff)|0xb0000000);c.drawRoundRect(tile,w*.15f,w*.15f,p);}
         float s=Math.min(w*.53f,h*.56f)/24f;c.save();c.translate(w/2-12*s,h/2-12*s);c.scale(s,s);
         p.setColor(foreground);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.65f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
         switch(name){

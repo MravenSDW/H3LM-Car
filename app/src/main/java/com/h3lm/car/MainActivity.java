@@ -44,7 +44,7 @@ public class MainActivity extends Activity implements LocationListener {
     private String artworkKey="";
     private LinearLayout musicTabs,musicLibrary,titleRow;
     private TextView favoriteButton, sourcePicker;
-    private int musicTab=0;
+    private int musicTab=0, spotifyOffset=0, libraryRequest=0;
     private int selectedSource=-1;
     private android.graphics.drawable.Drawable albumBackdrop;
     private LinearLayout timesRow;
@@ -52,12 +52,12 @@ public class MainActivity extends Activity implements LocationListener {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root, rail, body, status, dash, right, drive, mediaCard;
     private FrameLayout screen, mapFrame;
-    private TextView clock, gps, title, artist, play, weather, routeInfo, elapsed, duration, sourceLabel, statusGps;
+    private TextView bluetoothStatus,wifiStatus,pageTitle,clock, gps, title, artist, play, weather, routeInfo, elapsed, duration, sourceLabel, statusGps;
     private CockpitGauge gauge;
     private LinearLayout routeBar, mediaBody, metadata, sources, controls;
     private SeekBar progress;
     private boolean seeking, fullMedia;
-    private String settingsCategory="Ogólne";
+    private String settingsCategory="";
     private boolean tripActive=false;
     private long tripStart;
     private float tripMetres;
@@ -73,7 +73,7 @@ public class MainActivity extends Activity implements LocationListener {
     private final ExecutorService network=Executors.newFixedThreadPool(2);
     private long lastWeather=0;
     private int routeRequest=0;
-    private MapView mapView;
+    private MapView mapView; private GoogleNavigation google;
     private MapLibreMap map;
     private LocationManager locations;
     private Location lastLocation,limitOrigin; private org.json.JSONObject limitRoads; private long limitFetched,limitAttempt; private boolean limitLoading;
@@ -84,7 +84,7 @@ public class MainActivity extends Activity implements LocationListener {
     private final Runnable tick=new Runnable(){ public void run(){
         if(!active)return;
         if(prefs.getString("appearance","Nocny").equals("Auto")){int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);if(dayMode!=(hour>=7&&hour<19)){recreate();return;}}
-        clock.setText(new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date()));
+        refreshConnectivity();clock.setText(new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date()));
         if(dashClock!=null)dashClock.setText(clock.getText());
         if(dashWeather!=null)dashWeather.setText(weather.length()==0?"Pogoda wyłączona":weather.getText());
         if(dashTrip!=null)dashTrip.setText(tripText());
@@ -103,10 +103,11 @@ public class MainActivity extends Activity implements LocationListener {
         loadPalette();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         MapLibre.getInstance(this);
-        build(b); immersive();
+        build(b); immersive();google=new GoogleNavigation(this,mapFrame,mapView,m->Toast.makeText(this,m,Toast.LENGTH_LONG).show());String key=getSharedPreferences("h3lm_google",MODE_PRIVATE).getString("key","");if(!key.isEmpty()){google.voice(prefs.getBoolean("googleVoice",true));google.init(key,!dayMode);}
         locations=(LocationManager)getSystemService(LOCATION_SERVICE);
-        if(b!=null){settingsCategory=b.getString("settingsCategory","Ogólne");show(b.getString("page","Start"));}
+        if(b!=null){settingsCategory=b.getString("settingsCategory","");show(b.getString("page","Start"));}
     }
+    @android.annotation.SuppressLint("MissingPermission") private void refreshConnectivity(){try{android.net.wifi.WifiManager wifi=(android.net.wifi.WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);boolean on=wifi!=null&&wifi.isWifiEnabled();wifiStatus.setText(on?"Wi-Fi ●":"Wi-Fi —");wifiStatus.setTextColor(on?WHITE:MUTED);}catch(Exception ignored){}try{if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED){bluetoothStatus.setText("BT ?");return;}android.bluetooth.BluetoothAdapter bt=android.bluetooth.BluetoothAdapter.getDefaultAdapter();boolean on=bt!=null&&bt.isEnabled();bluetoothStatus.setText(on?"BT ●":"BT —");bluetoothStatus.setTextColor(on?WHITE:MUTED);}catch(Exception ignored){bluetoothStatus.setText("BT ?");}}
     private void loadPalette(){
         int index=Math.max(0,Math.min(5,prefs.getInt("theme",0)));RED=index==5?prefs.getInt("customColor",ACCENTS[5]):ACCENTS[index];
         String mode=prefs.getString("appearance","Nocny");int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);dayMode=mode.equals("Dzienny")||(mode.equals("Auto")&&hour>=7&&hour<19);
@@ -119,29 +120,31 @@ public class MainActivity extends Activity implements LocationListener {
     private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
-    private GradientDrawable outline(int color,int radius,int stroke){GradientDrawable g=bg(color,radius);g.setStroke(d(1),stroke);return g;}
-    private TextView button(String s,Runnable f){TextView t=text(s,13,WHITE,false);t.setGravity(Gravity.CENTER);t.setSingleLine();t.setPadding(d(10),0,d(10),0);t.setMinHeight(d(40));t.setBackground(outline(CARD,6,BORDER));t.setOnClickListener(v->f.run());return t;}
+    private GradientDrawable outline(int color,int radius,int stroke){GradientDrawable g=bg(color,Math.max(10,radius));g.setStroke(d(1),stroke);return g;}
+    private GradientDrawable premium(int stroke,boolean selected){int top=dayMode?0xfff9f9fa:0xff1a1b1e;int bottom=dayMode?CARD:0xff0b0c0e;if(selected){top=blend(top,RED,.24f);bottom=blend(bottom,RED,.12f);}GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{top,bottom});g.setCornerRadius(d(14));g.setStroke(d(1),stroke);return g;}
+    private int blend(int a,int b,float t){return Color.rgb((int)(Color.red(a)*(1-t)+Color.red(b)*t),(int)(Color.green(a)*(1-t)+Color.green(b)*t),(int)(Color.blue(a)*(1-t)+Color.blue(b)*t));}
+    private TextView button(String s,Runnable f){TextView t=text(s,13,WHITE,false);t.setGravity(Gravity.CENTER);t.setSingleLine();t.setPadding(d(10),0,d(10),0);t.setMinHeight(d(40));t.setBackground(premium(BORDER,false));t.setOnClickListener(v->f.run());return t;}
     private void gap(LinearLayout l,int n){View v=new View(this);l.addView(v,l.getOrientation()==LinearLayout.VERTICAL?new LinearLayout.LayoutParams(1,d(n)):new LinearLayout.LayoutParams(d(n),1));}
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}
     @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f)immersive();}
     private void build(Bundle saved){
         root=col();root.setBackgroundColor(BG);
         status=row();status.setGravity(Gravity.CENTER_VERTICAL);status.setPadding(d(14),0,d(14),0);root.addView(status,new LinearLayout.LayoutParams(-1,d(38)));
-        TextView label=text("H3LM",18,RED,true);status.addView(label);gap(status,5);status.addView(text("CAR",16,WHITE,false));gap(status,12);
-        TextView slash=text("/",21,RED,false);status.addView(slash);
+        TextView label=text("H3LM",18,WHITE,true);status.addView(label);gap(status,5);status.addView(text("CAR",18,RED,true));gap(status,12);
+        TextView slash=text("/",21,RED,false);status.addView(slash);gap(status,12);pageTitle=text("",16,WHITE,true);status.addView(pageTitle);
         View spacer=new View(this);status.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
-        statusGps=text("GPS —",12,MUTED,false);status.addView(statusGps);gap(status,16);
-        weather=text("",12,MUTED,false);status.addView(weather);gap(status,16);
+        bluetoothStatus=text("BT —",12,MUTED,true);status.addView(bluetoothStatus);gap(status,14);wifiStatus=text("Wi-Fi —",12,MUTED,true);status.addView(wifiStatus);gap(status,14);statusGps=text("GPS —",12,MUTED,false);status.addView(statusGps);gap(status,16);
+        weather=text("",12,MUTED,false);weather.setVisibility(View.GONE);gap(status,16);
         clock=text("--:--",18,WHITE,true);status.addView(clock);
         View divider=new View(this);divider.setBackgroundColor(BORDER);root.addView(divider,new LinearLayout.LayoutParams(-1,d(1)));
         LinearLayout content=row();root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         rail=col();rail.setBackgroundColor(BG);rail.setGravity(Gravity.CENTER_HORIZONTAL);content.addView(rail,new LinearLayout.LayoutParams(Math.max(d(48),Math.min(d(92),(int)(getResources().getDisplayMetrics().widthPixels*.075f))),-1));
         for(String name:new String[]{"Start","Mapa","Muzyka","Aplikacje","Garaż","System"}){
-            NavIcon nav=new NavIcon(this,name);nav.palette(RED,WHITE);nav.setOnClickListener(v->show(name));rail.addView(nav,new LinearLayout.LayoutParams(-1,0,1));
+            NavIcon nav=new NavIcon(this,name);nav.palette(RED,WHITE);nav.setOnClickListener(v->{if(name.equals("System"))settingsCategory="";show(name);});rail.addView(nav,new LinearLayout.LayoutParams(-1,0,1));
         }
-        body=col();body.setPadding(d(7),d(7),d(7),d(7));content.addView(body,new LinearLayout.LayoutParams(0,-1,1));
+        body=col();body.setPadding(d(12),d(10),d(12),d(22));body.setBackground(new AmbientBackground(BG,RED,dayMode));content.addView(body,new LinearLayout.LayoutParams(0,-1,1));
         screen=new FrameLayout(this);body.addView(screen,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
-        dash=row();mapFrame=new FrameLayout(this);mapFrame.setBackground(bg(CARD,6));mapFrame.setClipToOutline(true);
+        dash=row();mapFrame=new FrameLayout(this);mapFrame.setBackground(bg(CARD,14));mapFrame.setClipToOutline(true);
         mapView=new MapView(this);mapView.onCreate(saved);mapFrame.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         mapView.getMapAsync(m->{map=m;mapReady=true;applyStyle();map.setCameraPosition(new CameraPosition.Builder().target(new LatLng(51.90,4.68)).zoom(13).build()); map.addOnCameraMoveStartedListener(reason->{if(reason==1)follow=false;});});
         LinearLayout mapControls=row();mapControls.setPadding(d(8),d(8),d(8),d(8));
@@ -153,7 +156,7 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout routeActions=row();TextView go=button("Rozpocznij nawigację",()->{if(destination!=null)openNavigation(destination);});go.setBackground(bg(RED,5));routeActions.addView(go,new LinearLayout.LayoutParams(0,d(42),1));gap(routeActions,6);routeActions.addView(button("×",this::clearRoute));routeBar.addView(routeActions);
         FrameLayout.LayoutParams bottom=new FrameLayout.LayoutParams(d(250),-2,Gravity.BOTTOM|Gravity.LEFT);bottom.setMargins(d(8),0,d(8),d(28));mapFrame.addView(routeBar,bottom);routeBar.setVisibility(View.GONE);
         right=col();right.setPadding(d(8),0,0,0);
-        drive=col();drive.setGravity(Gravity.CENTER);drive.setBackground(outline(CARD,6,BORDER));drive.setPadding(d(8),d(4),d(8),d(5));
+        drive=col();drive.setGravity(Gravity.CENTER);drive.setBackground(premium(BORDER,false));drive.setPadding(d(8),d(4),d(8),d(5));
         gauge=new CockpitGauge(this);gauge.palette(RED,WHITE,MUTED,BORDER);gauge.setGaugeStyle(prefs.getInt("gaugeStyle",0));gauge.setLimit(-1,prefs.getBoolean("speedLimitEnabled",false),false,0);drive.addView(gauge,new LinearLayout.LayoutParams(-1,0,1));
         gps=text("GPS · oczekiwanie",11,MUTED,false);gps.setGravity(Gravity.CENTER);drive.addView(gps,new LinearLayout.LayoutParams(-1,d(20)));
         right.addView(drive,new LinearLayout.LayoutParams(-1,0,1));gap(right,7);
@@ -170,7 +173,7 @@ public class MainActivity extends Activity implements LocationListener {
         metadata=col();metadata.setGravity(Gravity.CENTER_VERTICAL);mediaBody.addView(metadata,new LinearLayout.LayoutParams(0,-1,1));
         title=text("Brak odtwarzania",16,WHITE,true);title.setMaxLines(2);titleRow=row();titleRow.setGravity(Gravity.CENTER_VERTICAL);titleRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));favoriteButton=button("♡",this::toggleFavorite);favoriteButton.setTextSize(23);favoriteButton.setBackground(bg(Color.TRANSPARENT,0));titleRow.addView(favoriteButton,new LinearLayout.LayoutParams(d(38),d(38)));metadata.addView(titleRow);
         artist=text("Wybierz źródło dźwięku",12,MUTED,false);artist.setSingleLine(true);artist.setEllipsize(android.text.TextUtils.TruncateAt.END);metadata.addView(artist);
-        sourcePicker=button("Źródło ▾",this::showSourceMenu);sourcePicker.setBackground(bg(Color.TRANSPARENT,0));sources=row();for(int i=0;i<SOURCE_NAMES.length;i++){final int idx=i;LinearLayout tile=row();tile.setGravity(Gravity.CENTER);tile.setPadding(d(4),0,d(4),0);tile.setBackground(outline(Color.TRANSPARENT,7,BORDER));tile.setContentDescription(SOURCE_NAMES[i]);tile.setOnClickListener(v->selectSource(idx));sourceTiles[i]=tile;ImageView icon=new ImageView(this);icon.setImageDrawable(sourceIcon(i));icon.setScaleType(ImageView.ScaleType.FIT_CENTER);tile.addView(icon,new LinearLayout.LayoutParams(d(14),d(14)));gap(tile,3);TextView caption=text(SOURCE_NAMES[i],10,WHITE,false);caption.setSingleLine();caption.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(caption);sources.addView(tile,new LinearLayout.LayoutParams(0,d(30),1));if(i<4)gap(sources,4);}metadata.addView(sources);sources.setVisibility(View.GONE);
+        sourcePicker=button("Źródło ▾",this::showSourceMenu);sourcePicker.setBackground(premium(BORDER,false));sources=row();for(int i=0;i<SOURCE_NAMES.length;i++){final int idx=i;LinearLayout tile=row();tile.setGravity(Gravity.CENTER);tile.setPadding(d(4),0,d(4),0);tile.setBackground(outline(Color.TRANSPARENT,7,BORDER));tile.setContentDescription(SOURCE_NAMES[i]);tile.setOnClickListener(v->selectSource(idx));sourceTiles[i]=tile;ImageView icon=new ImageView(this);icon.setImageDrawable(sourceIcon(i));icon.setScaleType(ImageView.ScaleType.FIT_CENTER);tile.addView(icon,new LinearLayout.LayoutParams(d(14),d(14)));gap(tile,3);TextView caption=text(SOURCE_NAMES[i],10,WHITE,false);caption.setSingleLine();caption.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(caption);sources.addView(tile,new LinearLayout.LayoutParams(0,d(30),1));if(i<4)gap(sources,4);}metadata.addView(sources);sources.setVisibility(View.GONE);
         progress=new SeekBar(this);progress.setMax(1000);progress.setPadding(0,0,0,0);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(WHITE));metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(22)));
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){}public void onStartTrackingTouch(SeekBar s){seeking=true;}public void onStopTrackingTouch(SeekBar s){seeking=false;try{if(media!=null&&media.getMetadata()!=null&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_SEEK_TO)!=0)media.getTransportControls().seekTo(media.getMetadata().getLong(MediaMetadata.METADATA_KEY_DURATION)*s.getProgress()/1000);}catch(Exception ignored){}}});
         timesRow=row();elapsed=text("—",10,MUTED,false);duration=text("—",10,MUTED,false);timesRow.addView(elapsed,new LinearLayout.LayoutParams(0,-2,1));timesRow.addView(duration);metadata.addView(timesRow);
@@ -182,7 +185,7 @@ public class MainActivity extends Activity implements LocationListener {
         musicLibrary=col();musicLibrary.setVisibility(View.GONE);l.addView(musicLibrary,new LinearLayout.LayoutParams(-1,0,1));
         return l;
     }
-    private TextView glyph(String key,String label,Runnable action,boolean main){MediaGlyph g=new MediaGlyph(this,key,main?Color.WHITE:WHITE);g.setContentDescription(label);g.setBackground(main?bg(RED,60):bg(Color.TRANSPARENT,6));g.setOnClickListener(v->action.run());return g;}
+    private TextView glyph(String key,String label,Runnable action,boolean main){MediaGlyph g=new MediaGlyph(this,key,main?Color.WHITE:WHITE);g.setContentDescription(label);g.setBackground(main?outline(blend(CARD,RED,.14f),60,RED):premium(BORDER,false));g.setOnClickListener(v->action.run());return g;}
     private void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
     private void weighted(LinearLayout parent,View v,float weight){detach(v);parent.addView(v,parent.getOrientation()==LinearLayout.HORIZONTAL?new LinearLayout.LayoutParams(0,-1,weight):new LinearLayout.LayoutParams(-1,0,weight));v.setVisibility(View.VISIBLE);}
     private LinearLayout extraWidget(String label,TextView value,Runnable action){
@@ -204,7 +207,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void arrange(String name){
         detach(mapFrame);detach(mediaCard);detach(drive);dash.removeAllViews();right.removeAllViews();dash.setOrientation(LinearLayout.HORIZONTAL);dashClock=null;dashWeather=null;dashTrip=null;queuePanel=null;queueSignature="";
         if(name.equals("Mapa")){weighted(dash,mapFrame,1);return;}
-        if(name.equals("Muzyka")){weighted(dash,mediaCard,queueOpen?72:100);if(queueOpen){View separator=new View(this);separator.setBackgroundColor(BORDER);dash.addView(separator,new LinearLayout.LayoutParams(d(1),-1));queuePanel=col();queuePanel.setPadding(d(9),d(7),d(8),d(7));queuePanel.setBackgroundColor(BG);weighted(dash,queuePanel,28);renderQueue();}return;}
+        if(name.equals("Muzyka")){weighted(dash,mediaCard,queueOpen?65:100);if(queueOpen){View separator=new View(this);separator.setBackgroundColor(BORDER);dash.addView(separator,new LinearLayout.LayoutParams(d(1),-1));queuePanel=col();queuePanel.setPadding(d(9),d(7),d(8),d(7));queuePanel.setBackground(premium(BORDER,false));weighted(dash,queuePanel,35);renderQueue();}return;}
         if(!name.equals("Start"))return;
         String preset=prefs.getString("preset","Navigation");
         String primary=preset.equals("Digital Cockpit")?"carWidget":preset.equals("Media Focus")?"mediaWidget":"mapWidget";
@@ -220,7 +223,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!small.isEmpty()){gap(dash,6);LinearLayout strip=row();dash.addView(strip,new LinearLayout.LayoutParams(-1,d(62)));for(int i=0;i<small.size();i++){weighted(strip,widgetView(small.get(i)),1);if(i+1<small.size())gap(strip,5);}}
     }
     private void show(String name){
-        page=name;
+        page=name;pageTitle.setText(name.equals("Start")?"":name.equals("Mapa")?"Nawigacja":name.equals("Muzyka")?"Multimedia":name.equals("System")?"Ustawienia":name);
         if(screen.getChildCount()>1)screen.removeViewAt(1);
         dash.setVisibility((name.equals("Start")||name.equals("Mapa")||name.equals("Muzyka"))?View.VISIBLE:View.GONE);
         arrange(name);
@@ -230,67 +233,51 @@ public class MainActivity extends Activity implements LocationListener {
         for(int i=0;i<rail.getChildCount();i++){View v=rail.getChildAt(i);if(v instanceof NavIcon)((NavIcon)v).select(name.equals(((NavIcon)v).name));}
     }
     private void layoutMedia(){
-        detach(controls);metadata.removeAllViews();
+        detach(controls);detach(progress);detach(timesRow);metadata.removeAllViews();
         title.setTextSize(fullMedia?25:15);artist.setTextSize(fullMedia?16:11);elapsed.setTextSize(fullMedia?12:10);duration.setTextSize(fullMedia?12:10);
         sources.setVisibility(View.GONE);sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
         shuffle.setVisibility(fullMedia?View.VISIBLE:View.GONE);repeat.setVisibility(fullMedia?View.VISIBLE:View.GONE);queueButton.setVisibility(fullMedia&&!queueOpen?View.VISIBLE:View.GONE);
         for(int i=0;i<controls.getChildCount();i++){View v=controls.getChildAt(i);boolean main=v==play;int size=d(fullMedia?58:40);v.setLayoutParams(main?new LinearLayout.LayoutParams(size,size):new LinearLayout.LayoutParams(0,d(fullMedia?45:40),1));}
         musicTabs.setVisibility(fullMedia?View.VISIBLE:View.GONE);favoriteButton.setVisibility(fullMedia?View.VISIBLE:View.GONE);
         if(fullMedia){
-            mediaCard.setPadding(d(12),d(10),d(12),d(10));metadata.setPadding(0,d(14),0,d(12));metadata.setGravity(Gravity.CENTER_VERTICAL);
+            mediaCard.setPadding(d(14),d(10),d(14),d(10));metadata.setPadding(0,d(14),0,d(12));metadata.setGravity(Gravity.CENTER_VERTICAL);
             metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));metadata.addView(titleRow);gap(metadata,3);metadata.addView(artist);gap(metadata,8);metadata.addView(sourcePicker,new LinearLayout.LayoutParams(d(120),d(42)));metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
-            metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(23)));metadata.addView(timesRow);gap(metadata,9);metadata.addView(controls,new LinearLayout.LayoutParams(-1,d(62)));metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
+            detach(progress);detach(timesRow);mediaCard.addView(progress,new LinearLayout.LayoutParams(-1,d(24)));mediaCard.addView(timesRow);mediaCard.addView(controls,new LinearLayout.LayoutParams(-1,d(66)));metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
             mediaCard.setBackground(albumBackdrop==null?bg(CARD,0):albumBackdrop);renderMusicTabs();
         }else{
-            mediaBody.setVisibility(View.VISIBLE);musicLibrary.setVisibility(View.GONE);mediaCard.setPadding(d(10),d(6),d(10),d(6));metadata.setPadding(0,0,0,0);metadata.setGravity(Gravity.CENTER_VERTICAL);metadata.addView(titleRow);metadata.addView(artist);metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(20)));metadata.addView(timesRow);
-            mediaCard.addView(controls,new LinearLayout.LayoutParams(-1,d(42)));mediaCard.setBackground(outline(CARD,6,BORDER));
+            mediaBody.setVisibility(View.VISIBLE);musicLibrary.setVisibility(View.GONE);progress.setVisibility(View.VISIBLE);timesRow.setVisibility(View.VISIBLE);controls.setVisibility(View.VISIBLE);mediaCard.setPadding(d(10),d(6),d(10),d(6));metadata.setPadding(0,0,0,0);metadata.setGravity(Gravity.CENTER_VERTICAL);metadata.addView(titleRow);metadata.addView(artist);metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(20)));metadata.addView(timesRow);
+            mediaCard.addView(controls,new LinearLayout.LayoutParams(-1,d(42)));mediaCard.setBackground(premium(BORDER,false));
         }
-        mediaCard.post(()->{if(mediaCard.getWidth()<=0)return;int h=mediaCard.getHeight(),w=mediaCard.getWidth();int size=fullMedia?Math.min((int)(w*.365f),(int)(h*.59f)):Math.min(d(65),(int)(h*.48f));size=Math.max(d(36),size);cover.setLayoutParams(new LinearLayout.LayoutParams(size,size));});
+        mediaCard.post(()->{if(mediaCard.getWidth()<=0)return;int h=mediaCard.getHeight(),w=mediaCard.getWidth();int size=fullMedia?Math.min((int)(w*.40f),(int)(h*.47f)):Math.min(d(84),(int)(h*.47f));size=Math.max(d(36),size);cover.setLayoutParams(new LinearLayout.LayoutParams(size,size));});
     }
     private void renderMusicTabs(){
-        musicTabs.removeAllViews();String[] labels={"Odtwarzacz","Albumy","Playlisty","Ulubione"};for(int i=0;i<labels.length;i++){final int idx=i;TextView b=button(labels[i],()->{musicTab=idx;renderMusicTabs();});b.setBackground(i==musicTab?bg(RED,6):outline(Color.TRANSPARENT,5,BORDER));if(i==musicTab)b.setTextColor(Color.WHITE);musicTabs.addView(b,new LinearLayout.LayoutParams(0,d(38),1));if(i<3)gap(musicTabs,4);}
-        mediaBody.setVisibility(musicTab==0?View.VISIBLE:View.GONE);musicLibrary.setVisibility(musicTab==0?View.GONE:View.VISIBLE);if(musicTab==0)return;musicLibrary.removeAllViews();musicLibrary.setPadding(d(12),d(12),d(12),d(12));
+        musicTabs.removeAllViews();String[] labels={"Odtwarzacz","Albumy","Playlisty","Ulubione"};for(int i=0;i<labels.length;i++){final int idx=i;TextView b=button(labels[i],()->{musicTab=idx;spotifyOffset=0;renderMusicTabs();});b.setBackground(i==musicTab?bg(RED,6):outline(Color.TRANSPARENT,5,BORDER));if(i==musicTab)b.setTextColor(Color.WHITE);musicTabs.addView(b,new LinearLayout.LayoutParams(0,d(38),1));if(i<3)gap(musicTabs,4);}
+        mediaBody.setVisibility(musicTab==0?View.VISIBLE:View.GONE);musicLibrary.setVisibility(musicTab==0?View.GONE:View.VISIBLE);progress.setVisibility(musicTab==0?View.VISIBLE:View.GONE);timesRow.setVisibility(musicTab==0?View.VISIBLE:View.GONE);controls.setVisibility(musicTab==0?View.VISIBLE:View.GONE);if(musicTab==0)return;musicLibrary.removeAllViews();musicLibrary.setPadding(d(12),d(12),d(12),d(12));if(SpotifyLibrary.connected()){renderSpotifyLibrary();return;}musicLibrary.addView(button("Połącz bibliotekę Spotify",this::configureSpotify));gap(musicLibrary,8);
         if(musicTab==3){musicLibrary.addView(text("Ulubione w H3LM",18,WHITE,true));gap(musicLibrary,7);Set<String> saved=prefs.getStringSet("favoriteTracks",Collections.emptySet());if(saved.isEmpty())musicLibrary.addView(text("Zapisz utwór sercem w odtwarzaczu.",13,MUTED,false));else{ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);musicLibrary.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));for(String s:saved){String[] parts=s.split("\\|",4);if(parts.length==4){TextView item=button(parts[2]+" · "+parts[3],()->{if(media!=null&&media.getPackageName().equals(parts[0])&&!parts[1].isEmpty()&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)!=0)media.getTransportControls().playFromMediaId(parts[1],null);else launchPackage(parts[0]);});list.addView(item);gap(list,5);}}}return;}
         musicLibrary.addView(text(musicTab==1?"Albumy":"Playlisty",18,WHITE,true));gap(musicLibrary,7);String info=musicTab==1&&media!=null&&media.getMetadata()!=null?media.getMetadata().getString(MediaMetadata.METADATA_KEY_ALBUM):musicTab==2&&media!=null&&media.getQueueTitle()!=null?media.getQueueTitle().toString():null;
         if(info!=null&&!info.isEmpty())musicLibrary.addView(text((musicTab==1?"Aktualny album: ":"Aktualna kolejka: ")+info,15,WHITE,true));gap(musicLibrary,8);musicLibrary.addView(text("Pełna biblioteka zależy od dostępu udostępnianego przez źródło.",12,MUTED,false));gap(musicLibrary,8);musicLibrary.addView(button("Otwórz bibliotekę w odtwarzaczu",()->{if(media!=null)launchPackage(media.getPackageName());else if(selectedSource>=0)selectSource(selectedSource);else selectSource(0);}));
     }
+    private void configureSpotify(){if(SpotifyLibrary.connected()){new android.app.AlertDialog.Builder(this).setTitle("Spotify połączone").setMessage("Biblioteka jest dostępna w Multimedia.").setNegativeButton("Zamknij",null).setPositiveButton("Rozłącz",(d,i)->{SpotifyLibrary.disconnect();if(page.equals("Muzyka"))renderMusicTabs();}).show();return;}EditText id=new EditText(this);id.setSingleLine();id.setHint("Spotify Client ID");id.setText(getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getString("client",""));new android.app.AlertDialog.Builder(this).setTitle("Połącz Spotify").setMessage("W panelu Spotify Developer dodaj Redirect URI: http://127.0.0.1:8765/callback. Podaj Client ID (nie Client Secret). Autoryzacja odbywa się w przeglądarce Spotify.").setView(id).setNegativeButton("Anuluj",null).setPositiveButton("Połącz",(d,i)->{String value=id.getText().toString().trim();getSharedPreferences("h3lm_spotify",MODE_PRIVATE).edit().putString("client",value).apply();SpotifyLibrary.connect(this,value,m->{if(isDestroyed())return;Toast.makeText(this,m,Toast.LENGTH_LONG).show();if(page.equals("Muzyka"))renderMusicTabs();});}).show();}
+    private void renderSpotifyLibrary(){final int tab=musicTab,offset=spotifyOffset,token=++libraryRequest;musicLibrary.addView(text("Pobieranie biblioteki Spotify…",14,MUTED,false));network.execute(()->{try{org.json.JSONObject data=SpotifyLibrary.page(tab,offset);runOnUiThread(()->{if(isDestroyed()||token!=libraryRequest||musicTab!=tab||!page.equals("Muzyka"))return;musicLibrary.removeAllViews();ScrollView scroll=new ScrollView(this);LinearLayout rows=col();scroll.addView(rows);musicLibrary.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));org.json.JSONArray items=data.optJSONArray("items");if(items!=null&&items.length()>0){for(int i=0;i<items.length();i++){org.json.JSONObject entry=items.optJSONObject(i);if(entry==null)continue;org.json.JSONObject obj=tab==1?entry.optJSONObject("album"):tab==3?entry.optJSONObject("track"):entry;if(obj==null)continue;String name=obj.optString("name"),uri=obj.optString("uri");LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setBackground(premium(BORDER,false));line.setPadding(d(6),d(4),d(6),d(4));ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);line.addView(image,new LinearLayout.LayoutParams(d(48),d(48)));gap(line,8);TextView label=text(name,14,WHITE,true);label.setMaxLines(2);line.addView(label,new LinearLayout.LayoutParams(0,-1,1));line.addView(text("›",20,MUTED,false));org.json.JSONObject art=tab==3?obj.optJSONObject("album"):obj;org.json.JSONArray images=art==null?null:art.optJSONArray("images");if(images!=null&&images.length()>0){org.json.JSONObject first=images.optJSONObject(0);if(first!=null)loadSpotifyImage(image,first.optString("url"));}line.setOnClickListener(v->network.execute(()->{try{SpotifyLibrary.play(uri);}catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Spotify: uruchom aktywne urządzenie odtwarzania i sprawdź Premium.",Toast.LENGTH_LONG).show());}}));rows.addView(line,new LinearLayout.LayoutParams(-1,d(58)));gap(rows,5);}}else musicLibrary.addView(text("Brak elementów w bibliotece",14,MUTED,false));LinearLayout pag=row();if(offset>0)pag.addView(button("‹ Poprzednia",()->{spotifyOffset=Math.max(0,offset-20);renderMusicTabs();}),new LinearLayout.LayoutParams(0,d(40),1));if(!data.isNull("next"))pag.addView(button("Następna ›",()->{spotifyOffset=offset+20;renderMusicTabs();}),new LinearLayout.LayoutParams(0,d(40),1));musicLibrary.addView(pag);});}catch(Exception ex){runOnUiThread(()->{if(isDestroyed()||token!=libraryRequest||musicTab!=tab||!page.equals("Muzyka"))return;musicLibrary.removeAllViews();musicLibrary.addView(text("Spotify: dostęp do biblioteki nieudany. Sprawdź Premium, uprawnienia i limit aplikacji.",15,MUTED,false));musicLibrary.addView(button("Ponów",this::renderMusicTabs));});}});}
+    private void loadSpotifyImage(ImageView target,String url){if(!url.startsWith("https://i.scdn.co/")&&!url.startsWith("https://image-cdn-ak.spotifycdn.com/")&&!url.startsWith("https://mosaic.scdn.co/"))return;network.execute(()->{try{java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(8000);try(java.io.InputStream in=c.getInputStream()){android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=2;Bitmap art=android.graphics.BitmapFactory.decodeStream(in,null,opts);if(art!=null)runOnUiThread(()->{if(!isDestroyed()&&target.isAttachedToWindow())target.setImageBitmap(art);});}finally{c.disconnect();}}catch(Exception ignored){}});}
     private String currentTrackKey(){if(media==null||media.getMetadata()==null)return null;MediaMetadata m=media.getMetadata();String id=m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),t=m.getString(MediaMetadata.METADATA_KEY_TITLE),a=m.getString(MediaMetadata.METADATA_KEY_ARTIST);if(t==null)return null;return media.getPackageName()+"|"+(id==null?"":id.replace("|",""))+"|"+t.replace("|"," ")+"|"+(a==null?"":a.replace("|"," "));}
     private void toggleFavorite(){String key=currentTrackKey();if(key==null)return;Set<String> favorites=new HashSet<>(prefs.getStringSet("favoriteTracks",Collections.emptySet()));if(!favorites.add(key))favorites.remove(key);prefs.edit().putStringSet("favoriteTracks",favorites).apply();favoriteButton.setText(favorites.contains(key)?"♥":"♡");}
     private View settingsPanel(){
-        LinearLayout split=row();LinearLayout categories=col();categories.setPadding(d(4),d(4),d(6),d(4));split.addView(categories,new LinearLayout.LayoutParams(d(145),-1));
-        categories.setBackground(outline(CARD,6,BORDER));for(String name:new String[]{"Ogólne","Wygląd","Dashboard","Multimedia","Nawigacja","System"}){TextView item=button(name,()->{settingsCategory=name;show("System");});item.setGravity(Gravity.CENTER_VERTICAL);item.setBackground(name.equals(settingsCategory)?outline(tint(),5,RED):bg(Color.TRANSPARENT,0));categories.addView(item,new LinearLayout.LayoutParams(-1,0,1));}
-        ScrollView scroll=new ScrollView(this);LinearLayout l=col();l.setPadding(d(8),d(4),d(8),d(6));scroll.addView(l);split.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
-        l.addView(text(settingsCategory,19,WHITE,true));gap(l,8);
-        if(settingsCategory.equals("Dashboard")){
-        dashboardSettings(l);gap(l,8);speedSettings(l);
-        }else if(settingsCategory.equals("Wygląd")){
-        themeSettings(l);displaySettings(l);
-        }else if(settingsCategory.equals("System")){
-        Switch w=new Switch(this);w.setText("Pogoda online (Open-Meteo)");w.setChecked(prefs.getBoolean("weather",false));w.setOnCheckedChangeListener((b,on)->{prefs.edit().putBoolean("weather",on).apply();lastWeather=0;if(on)refreshWeather();else weather.setText("");});l.addView(w);
-        l.addView(button("Dostęp do lokalizacji",this::requestGps));gap(l,8);l.addView(text("H3LM Car · 0.7.0",14,MUTED,false));l.addView(button("GitHub",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/MravenSDW/H3LM-Car")))));gap(l,8);l.addView(button("Eksport ustawień",()->backup(true)));l.addView(button("Import ustawień",()->backup(false)));
-        }else if(settingsCategory.equals("Nawigacja")){
-        l.addView(button("Motyw mapy: ciemny / jasny",()->{prefs.edit().putBoolean("light",!prefs.getBoolean("light",false)).apply();applyStyle();}));gap(l,8);
-        l.addView(button("Włącz dostęp do GPS",this::requestGps));gap(l,8);
-        }else if(settingsCategory.equals("Multimedia")){
-        l.addView(button("Dostęp do multimediów",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));gap(l,8);
-        l.addView(button("Przypisz radio",()->chooseSourceApp(3)));gap(l,8);
-        l.addView(button("Przypisz Bluetooth",()->chooseSourceApp(2)));gap(l,8);
-        l.addView(button("Przypisz odtwarzacz lokalny",()->chooseSourceApp(4)));gap(l,8);
-        l.addView(button("Bluetooth",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));gap(l,8);
-        }else if(settingsCategory.equals("Wyświetlacz")){
-        l.addView(text("Jasność ekranu H3LM",16,WHITE,true));
-        SeekBar brightness=new SeekBar(this);brightness.setMax(90);brightness.setProgress(prefs.getInt("brightness",100)-10);l.addView(brightness);
-        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){prefs.edit().putInt("brightness",p+10).apply();setBrightness();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
-        }else if(settingsCategory.equals("Pojazd")){
-        l.addView(button("Otwórz garaż",()->show("Garaż")));
-        }else if(settingsCategory.equals("Informacje")){
-        l.addView(text("H3LM Car · 0.7.0",14,MUTED,false));
-        l.addView(text("MapLibre • OpenStreetMap • OpenFreeMap",12,MUTED,false));
-        }else{
-        l.addView(button("Wi-Fi",()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));gap(l,8);l.addView(button("Bluetooth",()->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));gap(l,8);
-        l.addView(button("Ustaw H3LM jako ekran główny",()->startActivity(new Intent(Settings.ACTION_HOME_SETTINGS))));gap(l,8);
-        }return split;
+        String[] names={"Ogólne","Wygląd","Dashboard","Multimedia","Nawigacja","System"},icons={"System","Aplikacje","Dashboard","Muzyka","Mapa","System"};
+        if(settingsCategory.isEmpty()||!Arrays.asList(names).contains(settingsCategory)){LinearLayout landing=col();landing.setPadding(d(20),d(10),d(20),d(38));landing.addView(text("Ustawienia",23,WHITE,true));gap(landing,14);for(int r=0;r<2;r++){LinearLayout line=row();landing.addView(line,new LinearLayout.LayoutParams(-1,0,1));if(r==0)gap(landing,12);for(int c=0;c<3;c++){int n=r*3+c;LinearLayout card=col();card.setGravity(Gravity.CENTER);card.setBackground(premium(BORDER,false));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(d(6),0,d(6),0);line.addView(card,lp);NavIcon icon=new NavIcon(this,icons[n]);icon.palette(RED,RED);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);card.addView(icon,new LinearLayout.LayoutParams(d(82),d(78)));TextView label=text(names[n],18,WHITE,true);label.setGravity(Gravity.CENTER);card.addView(label);card.setContentDescription(names[n]);card.setOnClickListener(v->{settingsCategory=names[n];show("System");});}}return landing;}
+        LinearLayout shell=col();shell.setPadding(d(18),d(6),d(18),d(12));LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(button("‹",()->{settingsCategory="";show("System");}),new LinearLayout.LayoutParams(d(48),d(42)));gap(heading,12);heading.addView(text(settingsCategory,22,WHITE,true));shell.addView(heading);gap(shell,10);
+        ScrollView scroll=new ScrollView(this);LinearLayout l=col();l.setPadding(d(2),d(2),d(2),d(20));scroll.addView(l);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        switch(settingsCategory){
+        case "Dashboard":dashboardSettings(l);gap(l,12);speedSettings(l);break;
+        case "Wygląd":themeSettings(l);displaySettings(l);break;
+        case "System":settingRow(l,"System","Informacje o aplikacji","H3LM Car · 0.8.0",()->new android.app.AlertDialog.Builder(this).setTitle("H3LM Car 0.8.0").setMessage("MapLibre / OpenStreetMap / OpenFreeMap · Google Navigation (po konfiguracji) · Spotify Web API (po zalogowaniu)").setPositiveButton("OK",null).show());settingRow(l,"Aplikacje","Eksport ustawień","Kopia lokalna",()->backup(true));settingRow(l,"Aplikacje","Import ustawień","Przywróć kopię",()->backup(false));settingRow(l,"System","Przywróć ustawienia domyślne","Zachowaj profil i historię pojazdu",this::resetAppearance);settingRow(l,"Mapa","Dostęp do lokalizacji","",this::requestGps);settingRow(l,"System","GitHub","Kod źródłowy",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/MravenSDW/H3LM-Car"))));break;
+        case "Nawigacja":settingRow(l,"Mapa","Google Maps","Konfiguracja klucza i trybu mapy",this::configureGoogle);settingRow(l,"Mapa","Motyw mapy","Ciemny / jasny",()->{prefs.edit().putBoolean("light",!prefs.getBoolean("light",dayMode)).apply();applyStyle();show("System");});settingRow(l,"Mapa","Dostęp do GPS","",this::requestGps);Switch voice=new Switch(this);voice.setText("Komunikaty głosowe Google");voice.setTextColor(WHITE);voice.setChecked(prefs.getBoolean("googleVoice",true));voice.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("googleVoice",on).apply();if(google!=null)google.voice(on);});l.addView(voice);speedSettings(l);break;
+        case "Multimedia":settingRow(l,"Muzyka","Spotify","Biblioteka i konto",this::configureSpotify);settingRow(l,"Muzyka","Dostęp do multimediów","Sesje Android",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));settingRow(l,"Muzyka","Przypisz radio","",()->chooseSourceApp(3));settingRow(l,"Muzyka","Przypisz Bluetooth","",()->chooseSourceApp(2));settingRow(l,"Muzyka","Przypisz odtwarzacz lokalny","",()->chooseSourceApp(4));break;
+        default:settingRow(l,"System","Wi-Fi",wifiStatus.getText().toString(),()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)));settingRow(l,"System","Bluetooth",bluetoothStatus.getText().toString(),()->{if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},11);else startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));});settingRow(l,"Start","Ustaw H3LM jako ekran główny","Domyślny launcher",()->startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)));break;}
+        return shell;
     }
+    private void settingRow(LinearLayout parent,String iconName,String label,String subtitle,Runnable action){LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(d(12),0,d(12),0);line.setBackground(premium(BORDER,false));NavIcon icon=new NavIcon(this,iconName);icon.palette(RED,WHITE);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);line.addView(icon,new LinearLayout.LayoutParams(d(50),d(48)));gap(line,7);LinearLayout info=col();info.setGravity(Gravity.CENTER_VERTICAL);info.addView(text(label,16,WHITE,true));if(!subtitle.isEmpty())info.addView(text(subtitle,12,MUTED,false));line.addView(info,new LinearLayout.LayoutParams(0,-1,1));line.addView(text("›",25,MUTED,false));line.setOnClickListener(v->action.run());parent.addView(line,new LinearLayout.LayoutParams(-1,d(62)));gap(parent,8);}
+    private void resetAppearance(){new android.app.AlertDialog.Builder(this).setTitle("Przywrócić domyślny wygląd?").setMessage("Profil, historia, źródła muzyki i uprawnienia pozostaną zachowane.").setNegativeButton("Anuluj",null).setPositiveButton("Przywróć",(d,i)->{applyPreset("Navigation");prefs.edit().remove("theme").remove("customColor").remove("appearance").remove("brightness").remove("gaugeStyle").apply();recreate();}).show();}
     private LinearLayout previewCard(String name,int accent,boolean selected,String kind,Runnable action){
         LinearLayout card=col();card.setPadding(d(6),d(5),d(6),d(5));card.setBackground(outline(CARD,7,selected?accent:BORDER));card.setOnClickListener(v->action.run());
         LinearLayout miniature=row();miniature.setBackground(bg(0xff101317,5));card.addView(miniature,new LinearLayout.LayoutParams(-1,d(60)));
@@ -329,21 +316,21 @@ public class MainActivity extends Activity implements LocationListener {
         ScrollView scroll=new ScrollView(this);scroll.addView(form);new android.app.AlertDialog.Builder(this).setTitle("Rozmieszczenie widżetów").setView(scroll).setNegativeButton("Anuluj",null).setPositiveButton("Zapisz",(d,i)->{prefs.edit().putBoolean("customLayout",true).putInt("ratio",ratio.getProgress()+30).putString("widgetOrder",String.join(",",order)).apply();show("System");}).show();
     }
     private View appsPanel(){
-        LinearLayout container=col();container.setPadding(d(10),d(6),d(10),d(6));LinearLayout filter=row();container.addView(filter);
-        EditText query=new EditText(this);query.setSingleLine();query.setTextSize(14);query.setHint("Szukaj aplikacji…");query.setPadding(d(12),0,d(10),0);query.setBackground(outline(CARD,10,BORDER));filter.addView(query,new LinearLayout.LayoutParams(0,d(48),1));gap(filter,8);
+        LinearLayout container=col();container.setPadding(d(12),d(6),d(12),d(8));LinearLayout filter=row();filter.setGravity(Gravity.CENTER_VERTICAL);container.addView(filter);
+        EditText query=new EditText(this);query.setSingleLine();query.setTextSize(16);query.setTextColor(WHITE);query.setHintTextColor(MUTED);query.setHint("⌕  Szukaj aplikacji…");query.setPadding(d(16),0,d(10),0);query.setBackground(premium(BORDER,false));filter.addView(query,new LinearLayout.LayoutParams(0,d(48),1));gap(filter,12);
         Set<String> favorites=new HashSet<>(prefs.getStringSet("favorites",Collections.emptySet())),hidden=new HashSet<>(prefs.getStringSet("hiddenApps",Collections.emptySet()));
-        final boolean[] onlyFavorites={!favorites.isEmpty()};final int[] pageIndex={0};TextView favButton=button(onlyFavorites[0]?"Ulubione":"Wszystkie",()->{});filter.addView(favButton,new LinearLayout.LayoutParams(d(104),d(48)));gap(container,6);
-        LinearLayout grid=col();container.addView(grid,new LinearLayout.LayoutParams(-1,0,1));LinearLayout pager=row();pager.setGravity(Gravity.CENTER);container.addView(pager,new LinearLayout.LayoutParams(-1,d(42)));
+        final boolean[] onlyFavorites={!favorites.isEmpty()};final int[] pageIndex={0},pageCount={1};TextView favButton=button("☆ Ulubione",()->{}),allButton=button("▦ Wszystkie",()->{});filter.addView(favButton,new LinearLayout.LayoutParams(d(132),d(48)));gap(filter,8);filter.addView(allButton,new LinearLayout.LayoutParams(d(132),d(48)));gap(container,12);
+        Runnable[] render=new Runnable[1];SwipeGrid grid=new SwipeGrid(this,delta->{int next=pageIndex[0]+delta;if(next>=0&&next<pageCount[0]){pageIndex[0]=next;render[0].run();}});container.addView(grid,new LinearLayout.LayoutParams(-1,0,1));LinearLayout pager=row();pager.setGravity(Gravity.CENTER);container.addView(pager,new LinearLayout.LayoutParams(-1,d(42)));
         List<ResolveInfo> apps=getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
         apps.sort(Comparator.comparing((ResolveInfo a)->!favorites.contains(a.activityInfo.packageName)).thenComparing(a->a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
-        Runnable[] render=new Runnable[1];render[0]=()->{grid.removeAllViews();pager.removeAllViews();ArrayList<ResolveInfo> visible=new ArrayList<>();String q=query.getText().toString().toLowerCase(Locale.ROOT);Set<String> seen=new HashSet<>();
-            for(ResolveInfo a:apps){String p=a.activityInfo.packageName;if(!p.equals(getPackageName())&&!hidden.contains(p)&&seen.add(p)&&a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT).contains(q)&&(!onlyFavorites[0]||favorites.contains(p)))visible.add(a);}
-            int max=Math.max(1,(visible.size()+11)/12);pageIndex[0]=Math.min(pageIndex[0],max-1);
-            for(int r=0;r<2;r++){LinearLayout line=row();grid.addView(line,new LinearLayout.LayoutParams(-1,0,1));for(int c=0;c<6;c++){int pos=pageIndex[0]*12+r*6+c;LinearLayout tile=col();tile.setGravity(Gravity.CENTER);line.addView(tile,new LinearLayout.LayoutParams(0,-1,1));if(pos>=visible.size())continue;ResolveInfo a=visible.get(pos);String pkg=a.activityInfo.packageName,label=a.loadLabel(getPackageManager()).toString();tile.setOnClickListener(v->launchPackage(pkg));tile.setOnLongClickListener(v->{if(lastLocation!=null&&lastLocation.hasSpeed()&&lastLocation.getSpeed()>1)return true;new android.app.AlertDialog.Builder(this).setTitle(label).setItems(new String[]{favorites.contains(pkg)?"Usuń z ulubionych":"Dodaj do ulubionych","Ukryj","Informacje"},(d,i)->{if(i==0){if(!favorites.add(pkg))favorites.remove(pkg);prefs.edit().putStringSet("favorites",new HashSet<>(favorites)).apply();render[0].run();}else if(i==1){hidden.add(pkg);prefs.edit().putStringSet("hiddenApps",new HashSet<>(hidden)).apply();render[0].run();}else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));}).show();return true;});
-                ImageView icon=new ImageView(this);icon.setImageDrawable(a.loadIcon(getPackageManager()));icon.setScaleType(ImageView.ScaleType.FIT_CENTER);tile.addView(icon,new LinearLayout.LayoutParams(d(56),d(56)));gap(tile,4);TextView caption=text(label,12,WHITE,false);caption.setGravity(Gravity.CENTER);caption.setMaxLines(2);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(caption,new LinearLayout.LayoutParams(-1,d(32)));}}
-            TextView prev=button("‹",()->{if(pageIndex[0]>0){pageIndex[0]--;render[0].run();}});pager.addView(prev,new LinearLayout.LayoutParams(d(52),-1));for(int i=0;i<max;i++){TextView dot=text(i==pageIndex[0]?"●":"○",13,i==pageIndex[0]?RED:MUTED,false);dot.setGravity(Gravity.CENTER);final int n=i;dot.setOnClickListener(v->{pageIndex[0]=n;render[0].run();});pager.addView(dot,new LinearLayout.LayoutParams(d(20),-1));}pager.addView(button("›",()->{if(pageIndex[0]+1<max){pageIndex[0]++;render[0].run();}}),new LinearLayout.LayoutParams(d(52),-1));};
+        render[0]=()->{grid.removeAllViews();pager.removeAllViews();favButton.setBackground(premium(onlyFavorites[0]?RED:BORDER,onlyFavorites[0]));allButton.setBackground(premium(!onlyFavorites[0]?RED:BORDER,!onlyFavorites[0]));ArrayList<ResolveInfo> visible=new ArrayList<>();String q=query.getText().toString().toLowerCase(Locale.ROOT);Set<String> seen=new HashSet<>();
+            for(ResolveInfo a:apps){String pkg=a.activityInfo.packageName;if(!pkg.equals(getPackageName())&&!hidden.contains(pkg)&&seen.add(pkg)&&a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT).contains(q)&&(!onlyFavorites[0]||favorites.contains(pkg)))visible.add(a);}
+            pageCount[0]=Math.max(1,(visible.size()+11)/12);pageIndex[0]=Math.min(pageIndex[0],pageCount[0]-1);
+            for(int r=0;r<2;r++){LinearLayout line=row();grid.addView(line,new LinearLayout.LayoutParams(-1,0,1));if(r==0)gap(grid,10);for(int c=0;c<6;c++){int pos=pageIndex[0]*12+r*6+c;LinearLayout tile=col();tile.setGravity(Gravity.CENTER);LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,-1,1);slot.setMargins(d(5),0,d(5),0);line.addView(tile,slot);if(pos>=visible.size())continue;ResolveInfo a=visible.get(pos);String pkg=a.activityInfo.packageName,label=a.loadLabel(getPackageManager()).toString();tile.setBackground(premium(BORDER,false));tile.setContentDescription(label);tile.setFocusable(true);tile.setOnClickListener(v->launchPackage(pkg));tile.setOnFocusChangeListener((v,f)->tile.setBackground(premium(f?RED:BORDER,f)));tile.setOnLongClickListener(v->{if(lastLocation!=null&&lastLocation.hasSpeed()&&lastLocation.getSpeed()>1)return true;new android.app.AlertDialog.Builder(this).setTitle(label).setItems(new String[]{favorites.contains(pkg)?"Usuń z ulubionych":"Dodaj do ulubionych","Ukryj","Informacje"},(d,i)->{if(i==0){if(!favorites.add(pkg))favorites.remove(pkg);prefs.edit().putStringSet("favorites",new HashSet<>(favorites)).apply();render[0].run();}else if(i==1){hidden.add(pkg);prefs.edit().putStringSet("hiddenApps",new HashSet<>(hidden)).apply();render[0].run();}else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));}).show();return true;});
+                ImageView icon=new ImageView(this);icon.setImageDrawable(a.loadIcon(getPackageManager()));icon.setScaleType(ImageView.ScaleType.FIT_CENTER);tile.addView(icon,new LinearLayout.LayoutParams(d(64),d(64)));gap(tile,8);TextView caption=text(label,15,WHITE,false);caption.setGravity(Gravity.CENTER);caption.setMaxLines(2);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(caption,new LinearLayout.LayoutParams(-1,d(36)));tile.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,or,ob)->{int size=Math.max(d(28),Math.min(Math.min((int)((rr-l)*.62f),(int)((bb-t)*.58f)),d(112)));if(icon.getLayoutParams().width!=size)icon.setLayoutParams(new LinearLayout.LayoutParams(size,size));});}}
+            TextView indicator=text((pageIndex[0]+1)+" / "+pageCount[0],14,WHITE,true);indicator.setGravity(Gravity.CENTER);pager.addView(button("‹",()->{if(pageIndex[0]>0){pageIndex[0]--;render[0].run();}}),new LinearLayout.LayoutParams(d(48),-1));pager.addView(indicator,new LinearLayout.LayoutParams(d(85),-1));pager.addView(button("›",()->{if(pageIndex[0]+1<pageCount[0]){pageIndex[0]++;render[0].run();}}),new LinearLayout.LayoutParams(d(48),-1));};
         query.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){pageIndex[0]=0;render[0].run();}public void afterTextChanged(android.text.Editable e){}});
-        favButton.setOnClickListener(v->{onlyFavorites[0]=!onlyFavorites[0];favButton.setText(onlyFavorites[0]?"Ulubione":"Wszystkie");pageIndex[0]=0;render[0].run();});filter.addView(button("⋯",()->{if(lastLocation!=null&&lastLocation.hasSpeed()&&lastLocation.getSpeed()>1)return;String[] packages=hidden.toArray(new String[0]);new android.app.AlertDialog.Builder(this).setTitle("Przywróć ukrytą aplikację").setItems(packages,(d,i)->{hidden.remove(packages[i]);prefs.edit().putStringSet("hiddenApps",new HashSet<>(hidden)).apply();render[0].run();}).setNegativeButton("Zamknij",null).show();}),new LinearLayout.LayoutParams(d(48),d(48)));render[0].run();return container;
+        favButton.setOnClickListener(v->{onlyFavorites[0]=true;pageIndex[0]=0;render[0].run();});allButton.setOnClickListener(v->{onlyFavorites[0]=false;pageIndex[0]=0;render[0].run();});gap(filter,7);filter.addView(button("⋯",()->{if(lastLocation!=null&&lastLocation.hasSpeed()&&lastLocation.getSpeed()>1)return;String[] packages=hidden.toArray(new String[0]);new android.app.AlertDialog.Builder(this).setTitle("Przywróć ukrytą aplikację").setItems(packages,(d,i)->{hidden.remove(packages[i]);prefs.edit().putStringSet("hiddenApps",new HashSet<>(hidden)).apply();render[0].run();}).setNegativeButton("Zamknij",null).show();}),new LinearLayout.LayoutParams(d(42),d(48)));render[0].run();return container;
     }
     private void launchPackage(String pkg){
         Intent i=getPackageManager().getLaunchIntentForPackage(pkg);
@@ -361,7 +348,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void setBrightness(){WindowManager.LayoutParams attrs=getWindow().getAttributes();attrs.screenBrightness=prefs.getInt("brightness",100)/100f;getWindow().setAttributes(attrs);}
     private View garagePanel(){
         LinearLayout split=row();split.setPadding(d(4),d(4),d(4),d(4));
-        LinearLayout car=col();car.setPadding(d(12),d(10),d(12),d(10));car.setBackground(outline(CARD,6,BORDER));split.addView(car,new LinearLayout.LayoutParams(0,-1,36));gap(split,8);
+        LinearLayout car=col();car.setPadding(d(12),d(10),d(12),d(10));car.setBackground(premium(BORDER,false));split.addView(car,new LinearLayout.LayoutParams(0,-1,36));gap(split,8);
         car.addView(text("MÓJ POJAZD",12,RED,true),new LinearLayout.LayoutParams(-1,d(22)));
         ImageView image=new ImageView(this);image.setImageResource(R.drawable.octavia_blend);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Wizualizacja niebieskiej Škody Octavii");car.addView(image,new LinearLayout.LayoutParams(-1,0,1));
         TextView model=text(prefs.getString("car","Škoda Octavia III Combi"),17,WHITE,true);model.setMaxLines(2);car.addView(model);
@@ -372,7 +359,7 @@ public class MainActivity extends Activity implements LocationListener {
         car.addView(profileLine("Paliwo",prefs.getString("fuel","Diesel"),null),new LinearLayout.LayoutParams(-1,d(27)));gap(car,5);
         car.addView(button("Edytuj profil pojazdu",this::editCar),new LinearLayout.LayoutParams(-1,d(36)));
         LinearLayout cards=col();split.addView(cards,new LinearLayout.LayoutParams(0,-1,64));
-        LinearLayout schedule=col();schedule.setPadding(d(8),d(5),d(8),d(5));schedule.setBackground(outline(CARD,6,BORDER));cards.addView(schedule,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout schedule=col();schedule.setPadding(d(8),d(5),d(8),d(5));schedule.setBackground(premium(BORDER,false));cards.addView(schedule,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(text("HARMONOGRAM SERWISOWY",13,RED,true),new LinearLayout.LayoutParams(0,d(30),1));heading.addView(button("Historia",this::serviceHistory),new LinearLayout.LayoutParams(d(75),d(30)));gap(heading,4);heading.addView(button("ⓘ",this::serviceInfo),new LinearLayout.LayoutParams(d(36),d(30)));schedule.addView(heading);
         ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);schedule.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         for(int i=0;i<serviceCount();i++){final int index=i;int km=intervalKm(i),months=intervalMonths(i);java.time.LocalDate last=readDate("serviceDoneDate"+i);ServiceSchedule item=new ServiceSchedule(odometer,prefs.getInt("serviceDoneKm"+i,-1),km,last,months,java.time.LocalDate.now());
@@ -441,9 +428,10 @@ public class MainActivity extends Activity implements LocationListener {
             prefs.edit().putString("serviceLog",row+"\n\n"+prefs.getString("serviceLog","")).apply();show("Garaż");
         }).show();
     }
-    private void applyStyle(){if(mapReady)map.setStyle("https://tiles.openfreemap.org/styles/"+(prefs.getBoolean("light",dayMode)?"liberty":"fiord"));}
-    private void zoom(int delta){if(map!=null)map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.zoomBy(delta),250);}
-    private void center(){if(map!=null&&lastLocation!=null)map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(new LatLng(lastLocation.getLatitude(),lastLocation.getLongitude())),350);}
+    private void configureGoogle(){EditText key=new EditText(this);key.setSingleLine();key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setHint("Klucz API Google Navigation");new android.app.AlertDialog.Builder(this).setTitle("Google Maps / Navigation SDK").setMessage("Podaj klucz z włączonym Navigation SDK, ograniczony do com.h3lm.car i certyfikatu APK. Klucz zapisuje się lokalnie; korzystanie może naliczać opłaty w Twoim projekcie.").setView(key).setNegativeButton("Anuluj",null).setNeutralButton("Mapa awaryjna",(d,i)->{getSharedPreferences("h3lm_google",MODE_PRIVATE).edit().remove("key").apply();recreate();}).setPositiveButton("Zapisz",(d,i)->{String value=key.getText().toString().trim();if(!value.isEmpty()){getSharedPreferences("h3lm_google",MODE_PRIVATE).edit().putString("key",value).apply();recreate();}}).show();}
+    private void applyStyle(){if(google!=null)google.night(!prefs.getBoolean("light",dayMode));if(mapReady)map.setStyle("https://tiles.openfreemap.org/styles/"+(prefs.getBoolean("light",dayMode)?"liberty":"fiord"));}
+    private void zoom(int delta){if(google!=null&&google.ready()){google.zoom(delta);return;}if(map!=null)map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.zoomBy(delta),250);}
+    private void center(){if(google!=null&&google.ready()){google.center(lastLocation);return;}if(map!=null&&lastLocation!=null)map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(new LatLng(lastLocation.getLatitude(),lastLocation.getLongitude())),350);}
     private void search(){EditText e=new EditText(this);e.setSingleLine();e.setHint("Adres lub miejsce");new android.app.AlertDialog.Builder(this).setTitle("Dokąd jedziemy?").setView(e).setNegativeButton("Anuluj",null).setNeutralButton("Otwórz w innej aplikacji",(a,b)->externalQuery(e.getText().toString())).setPositiveButton("Szukaj",(a,b)->geocode(e.getText().toString().trim())).show();}
     private void geocode(String q){
         if(q.isEmpty())return;
@@ -458,11 +446,11 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){routeInfo.setText("Brak wyników online");externalQuery(q);}});}});
     }
     private void externalQuery(String q){if(q.trim().isEmpty())return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(q.trim()))));}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak aplikacji nawigacyjnej",Toast.LENGTH_SHORT).show();}}
-    private void openNavigation(LatLng p){Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+p.getLatitude()+","+p.getLongitude()));try{startActivity(i);}catch(ActivityNotFoundException ex){externalQuery(p.getLatitude()+","+p.getLongitude());}}
+    private void openNavigation(LatLng p){if(google!=null&&google.ready()){routeBar.setVisibility(View.GONE);google.destination(p.getLatitude(),p.getLongitude());return;}Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+p.getLatitude()+","+p.getLongitude()));try{startActivity(i);}catch(ActivityNotFoundException ex){externalQuery(p.getLatitude()+","+p.getLongitude());}}
     private void selectDestination(LatLng p,String label){
         clearRoute();destination=p;destinationLabel=label;follow=false;routeInfo.setText(label);routeBar.setVisibility(View.VISIBLE);show("Mapa");
         if(map!=null){destinationMarker=map.addMarker(new MarkerOptions().position(p).title(label));map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(p,14),350);}
-        if(!freshLocation())return;
+        if(google!=null&&google.ready())return;if(!freshLocation())return;
         new android.app.AlertDialog.Builder(this).setTitle("Podgląd trasy").setMessage("Obliczenie podglądu wysyła pozycję i cel do publicznego serwera OSRM. To podgląd testowy, nie nawigacja na żywo.").setNegativeButton("Nie teraz",null).setPositiveButton("Oblicz",(a,b)->previewRoute()).show();
     }
     private boolean freshLocation(){return lastLocation!=null&&SystemClock.elapsedRealtimeNanos()-lastLocation.getElapsedRealtimeNanos()<10_000_000_000L;}
@@ -470,7 +458,7 @@ public class MainActivity extends Activity implements LocationListener {
         network.execute(()->{try{OnlineData.Route r=OnlineData.preview(start,end.getLatitude(),end.getLongitude());runOnUiThread(()->{if(isDestroyed()||token!=routeRequest)return;lastRoute=r;if(map!=null)routeLine=map.addPolyline(new PolylineOptions().addAll(r.points).color(RED).width(5));routeInfo.setText(String.format(Locale.getDefault(),"%.1f km · ok. %d min · %s",r.metres/1000,Math.round(r.seconds/60),destinationLabel));});}
         catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()&&token==routeRequest)routeInfo.setText("Podgląd niedostępny · użyj Jedź");});}});
     }
-    private void clearRoute(){routeRequest++;destination=null;lastRoute=null;if(map!=null){if(routeLine!=null)map.removePolyline(routeLine);if(destinationMarker!=null)map.removeMarker(destinationMarker);}routeLine=null;destinationMarker=null;routeInfo.setText("");routeBar.setVisibility(View.GONE);}
+    private void clearRoute(){if(google!=null)google.clear();routeRequest++;destination=null;lastRoute=null;if(map!=null){if(routeLine!=null)map.removePolyline(routeLine);if(destinationMarker!=null)map.removeMarker(destinationMarker);}routeLine=null;destinationMarker=null;routeInfo.setText("");routeBar.setVisibility(View.GONE);}
     private void refreshWeather(){if(!prefs.getBoolean("weather",false)||!freshLocation())return;lastWeather=SystemClock.elapsedRealtime();Location l=new Location(lastLocation);weather.setText("Pogoda · aktualizacja…");
         network.execute(()->{try{String result=OnlineData.weather(l);runOnUiThread(()->{if(!isDestroyed()&&prefs.getBoolean("weather",false))weather.setText(result);});}catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()&&prefs.getBoolean("weather",false))weather.setText("Pogoda · offline");});}});
     }
@@ -572,12 +560,12 @@ public class MainActivity extends Activity implements LocationListener {
     @Override public void onProviderEnabled(String p){}
     @Override public void onProviderDisabled(String p){lastLocation=null;gauge.setSpeed(-1);statusGps.setText("GPS —");statusGps.setTextColor(MUTED);}
     @Override public void onStatusChanged(String p,int s,Bundle e){}
-    @Override public void onStart(){super.onStart();mapView.onStart();started=true;}
-    @Override public void onResume(){super.onResume();mapView.onResume();active=true;setBrightness();handler.post(tick);if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)startGps();else if(!prefs.getBoolean("asked",false)){prefs.edit().putBoolean("asked",true).apply();requestGps();}}
-    @Override public void onPause(){active=false;handler.removeCallbacks(tick);if(tripActive)finishTrip();if(locations!=null)locations.removeUpdates(this);mapView.onPause();super.onPause();}
-    @Override public void onStop(){started=false;mapView.onStop();super.onStop();}
-    @Override public void onDestroy(){network.shutdownNow();mapView.onDestroy();super.onDestroy();}
+    @Override public void onStart(){super.onStart();mapView.onStart();if(google!=null)google.start();started=true;}
+    @Override public void onResume(){super.onResume();mapView.onResume();if(google!=null)google.resume();active=true;setBrightness();handler.post(tick);if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)startGps();else if(!prefs.getBoolean("asked",false)){prefs.edit().putBoolean("asked",true).apply();requestGps();}}
+    @Override public void onPause(){active=false;handler.removeCallbacks(tick);if(tripActive)finishTrip();if(locations!=null)locations.removeUpdates(this);if(google!=null)google.pause();mapView.onPause();super.onPause();}
+    @Override public void onStop(){started=false;if(google!=null)google.stop();mapView.onStop();super.onStop();}
+    @Override public void onDestroy(){network.shutdownNow();if(google!=null)google.destroy();mapView.onDestroy();super.onDestroy();}
     @Override public void onLowMemory(){super.onLowMemory();mapView.onLowMemory();}
     @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("page",page);b.putString("settingsCategory",settingsCategory);mapView.onSaveInstanceState(b);}
-    @Override public void onBackPressed(){if(!page.equals("Start"))show("Start");}
+    @Override public void onBackPressed(){if(page.equals("System")&&!settingsCategory.isEmpty()){settingsCategory="";show("System");}else if(!page.equals("Start"))show("Start");}
 }
