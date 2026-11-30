@@ -1,5 +1,13 @@
 # H3LM Car
 
+## 0.9.6 — GPS diagnostics and lightweight dashboard
+
+- Request both precise and approximate Android location permissions and expose a direct recovery path through application/location settings. Subscribe to available Android providers and Google fused location; reject stale or insufficiently accurate speed data.
+- Add a Connections Center under General and System with live GPS, Google map, Spotify, network, Bluetooth and media-session status, configuration actions and on-demand checks. Do not display API keys or tokens.
+- Add one-tap Dashboard swap, stored locally, retaining the speedometer and replacing the map renderer in music mode with current guidance text; stop hidden map views while keeping navigator guidance active.
+- Show the actual installed version in About.
+- Verify upgrade from 0.9.5 and persisted Dashboard mode on Android emulator.
+
 ## 0.9.5 — cleaner map and Spotify collections
 
 - Enlarge map destination search by 25% on both Dashboard and Navigation; move the three translucent controls to the lower map edge.
@@ -80,3 +88,4 @@
 - Spotify full library requires a registered client ID, official PKCE authorization, account access and Spotify's applicable quota mode; existing MediaSession and source app links remain. No credentials in repository.
 - Full graphical drag/resize/undo dashboard editor, richer theme backgrounds, native library, release updater, audio alerts, and hardware-specific verification are not implemented in this phase.
 - Verify Android permissions, GPS and real road data, source switching, layout at small resolutions and profile migration on the Junsun. Development APK signing remains temporary until owner configures stable signing.
+

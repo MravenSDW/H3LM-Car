@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=15' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=16' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -89,8 +89,35 @@ adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 4
 adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q '<string name="appearance">Nocny</string>'
 adb exec-out screencap -p > emulator-results/restart.png
+adb shell input tap 55 100
+sleep 2
+tap_text "⇄ Zmień układ"
+adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q 'name="dashboardMusicFocus" value="true"'
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/music-focus.xml
+grep -q 'Mapa wstrzymana' emulator-results/music-focus.xml
+adb exec-out screencap -p > emulator-results/music-focus.png
+adb shell am force-stop com.h3lm.car
+adb shell am start -W -n com.h3lm.car/.MainActivity
+sleep 4
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/music-focus-restart.xml
+grep -q 'Mapa wstrzymana' emulator-results/music-focus-restart.xml
+tap_text "Pokaż mapę"
+adb shell run-as com.h3lm.car cat shared_prefs/h3lm.xml | grep -q 'name="dashboardMusicFocus" value="false"'
+adb shell input tap 55 664
+sleep 2
+tap_text "Ogólne"
+tap_text "Centrum połączeń"
+tap_text "Testuj połączenia"
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/connections.xml
+grep -q 'Centrum połączeń' emulator-results/connections.xml
+grep -q 'Dokładna lokalizacja' emulator-results/connections.xml
+adb exec-out screencap -p > emulator-results/connections.png
 adb logcat -d -s AndroidRuntime:E > emulator-results/android-runtime.txt
 if grep -q 'Process: com.h3lm.car' emulator-results/android-runtime.txt; then
   echo "H3LM crashed during smoke test"
   exit 1
 fi
+

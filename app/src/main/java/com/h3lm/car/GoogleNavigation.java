@@ -20,7 +20,7 @@ final class GoogleNavigation {
     private NavigationView view;
     private Navigator navigator;
     private GoogleMap map;
-    private boolean started,resumed,closed,guiding,compact=true,pending,customPanel,customManeuver,feedRegistered;
+    private boolean started,resumed,closed,guiding,compact=true,pending,customPanel,customManeuver,feedRegistered,renderVisible=true,viewStarted,viewResumed;
     private int routeGeneration;
     private Location position;
     private Runnable changed=()->{};
@@ -34,7 +34,7 @@ final class GoogleNavigation {
             if(installedKey==null){NavigationApi.setApiKey(key);installedKey=key;}
             else if(!installedKey.equals(key)){state="Wymagane ponowne uruchomienie";message.accept("Aby zmienić klucz Google, zamknij i uruchom H3LM ponownie.");return;}
             NavigationApi.getNavigator(activity,new NavigationApi.NavigatorListener(){
-                @Override public void onNavigatorReady(Navigator n){if(closed||activity.isFinishing())return;navigator=n;try{view=new NavigationView(activity);view.onCreate(null);view.setNavigationUiEnabled(false);view.setForceNightMode(night?ForceNightMode.FORCE_NIGHT:ForceNightMode.FORCE_DAY);frame.addView(view,0,new FrameLayout.LayoutParams(-1,-1));if(started)view.onStart();if(resumed)view.onResume();view.getMapAsync(g->{if(closed)return;map=g;state="Google Maps aktywne";fallback.setVisibility(View.GONE);if(activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)g.setMyLocationEnabled(true);g.getUiSettings().setZoomControlsEnabled(false);g.getUiSettings().setMyLocationButtonEnabled(false);updateControls();if(position!=null)center(position);else g.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(51.90,4.68),13));changed.run();});}catch(Exception ex){message.accept("Nie można uruchomić mapy Google; pozostaje mapa awaryjna.");closeView();}}
+                @Override public void onNavigatorReady(Navigator n){if(closed||activity.isFinishing())return;navigator=n;try{view=new NavigationView(activity);view.onCreate(null);view.setNavigationUiEnabled(false);view.setForceNightMode(night?ForceNightMode.FORCE_NIGHT:ForceNightMode.FORCE_DAY);frame.addView(view,0,new FrameLayout.LayoutParams(-1,-1));syncLifecycle();view.getMapAsync(g->{if(closed)return;map=g;state="Google Maps aktywne";fallback.setVisibility(View.GONE);if(activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)g.setMyLocationEnabled(true);g.getUiSettings().setZoomControlsEnabled(false);g.getUiSettings().setMyLocationButtonEnabled(false);updateControls();if(position!=null)center(position);else g.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(51.90,4.68),13));changed.run();});}catch(Exception ex){message.accept("Nie można uruchomić mapy Google; pozostaje mapa awaryjna.");closeView();}}
                 @Override public void onError(int code){if(!closed){state="Google: błąd "+code;message.accept("Google Navigation niedostępna (kod "+code+"). Sprawdź klucz, billing i usługi Google Play.");}}
             });
         }catch(Exception|LinkageError ex){state="Google niedostępne";message.accept("Google Navigation niedostępna. Pozostaje mapa awaryjna.");}
@@ -57,13 +57,17 @@ final class GoogleNavigation {
     void zoom(int delta){if(map!=null)map.animateCamera(CameraUpdateFactory.zoomBy(delta));}
     private void followHeading(){if(map!=null && activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){try{map.setMyLocationEnabled(true);map.followMyLocation(GoogleMap.CameraPerspective.TILTED);updateControls();}catch(SecurityException ex){message.accept("Google: brak dostępu do lokalizacji.");}}}
     void recenter(Location p){if(p!=null)position=new Location(p);if(map!=null&&guiding)followHeading();else if(position!=null)center(position);else message.accept("Oczekiwanie na sygnał GPS.");}
-    void center(Location p){if(p!=null)position=new Location(p);if(map!=null&&position!=null&&!guiding){if(activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED&&!map.isMyLocationEnabled())map.setMyLocationEnabled(true);CameraPosition old=map.getCameraPosition();CameraPosition.Builder b=new CameraPosition.Builder(old).target(new LatLng(position.getLatitude(),position.getLongitude())).zoom(old.zoom<5?16:old.zoom);if(position.hasBearing()&&position.hasSpeed()&&position.getSpeed()>1)b.bearing(position.getBearing());map.moveCamera(CameraUpdateFactory.newCameraPosition(b.build()));}}
+    void rememberLocation(Location p){if(p!=null)position=new Location(p);}
+    void center(Location p){if(p!=null)position=new Location(p);if(renderVisible&&map!=null&&position!=null&&!guiding){if(activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED&&!map.isMyLocationEnabled())map.setMyLocationEnabled(true);CameraPosition old=map.getCameraPosition();CameraPosition.Builder b=new CameraPosition.Builder(old).target(new LatLng(position.getLatitude(),position.getLongitude())).zoom(old.zoom<5?16:old.zoom);if(position.hasBearing()&&position.hasSpeed()&&position.getSpeed()>1)b.bearing(position.getBearing());map.moveCamera(CameraUpdateFactory.newCameraPosition(b.build()));}}
     void destination(double lat,double lon){if(!ready())return;final int generation=++routeGeneration;pending=true;changed.run();try{Waypoint point=Waypoint.builder().setLatLng(lat,lon).build();navigator.setDestination(point).setOnResultListener(status->{if(closed||generation!=routeGeneration)return;pending=false;if(status==Navigator.RouteStatus.OK){view.setNavigationUiEnabled(true);voice(voice);startFeed();navigator.startGuidance();guiding=true;followHeading();updateControls();}else message.accept("Google: nie udało się obliczyć trasy ("+status+").");changed.run();});}catch(Exception e){pending=false;stopFeed();changed.run();message.accept("Google: nie można rozpocząć prowadzenia.");}}
     void clear(){routeGeneration++;pending=false;stopFeed();customPanel=false;customManeuver=false;if(navigator!=null){try{if(guiding)navigator.stopGuidance();navigator.clearDestinations();}catch(Exception ignored){}}guiding=false;if(view!=null){view.setNavigationUiEnabled(false);updateControls();}if(position!=null)center(position);changed.run();}
-    void start(){started=true;if(view!=null)view.onStart();}
-    void resume(){resumed=true;if(view!=null)view.onResume();}
-    void pause(){resumed=false;if(view!=null)view.onPause();}
-    void stop(){started=false;if(view!=null)view.onStop();}
-    private void closeView(){if(view!=null){frame.removeView(view);view.onDestroy();view=null;}fallback.setVisibility(View.VISIBLE);map=null;}
+    void rendering(boolean visible){boolean changed=visible!=renderVisible;renderVisible=visible;syncLifecycle();if(changed&&visible&&viewResumed){if(guiding)followHeading();else if(position!=null)center(position);}}
+    void start(){started=true;syncLifecycle();}
+    void resume(){resumed=true;syncLifecycle();}
+    void pause(){resumed=false;syncLifecycle();}
+    void stop(){started=false;syncLifecycle();}
+    private void syncLifecycle(){if(view==null)return;boolean wantStarted=started&&renderVisible,wantResumed=wantStarted&&resumed;if(viewResumed&&!wantResumed){view.onPause();viewResumed=false;}if(viewStarted&&!wantStarted){view.onStop();viewStarted=false;}if(wantStarted&&!viewStarted){view.onStart();viewStarted=true;}if(wantResumed&&!viewResumed){view.onResume();viewResumed=true;}view.setVisibility(renderVisible?View.VISIBLE:View.GONE);}
+    private void closeView(){if(view!=null){renderVisible=false;syncLifecycle();frame.removeView(view);view.onDestroy();view=null;}fallback.setVisibility(View.VISIBLE);map=null;}
     void destroy(){closed=true;clear();closeView();}
 }
+
