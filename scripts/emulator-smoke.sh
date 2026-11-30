@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=18' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=19' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -114,6 +114,8 @@ adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/connections.xml
 grep -q 'Centrum połączeń' emulator-results/connections.xml
 grep -q 'Dokładna lokalizacja' emulator-results/connections.xml
+grep -q 'Prędkość:' emulator-results/connections.xml
+grep -q 'Limit OSM:' emulator-results/connections.xml
 adb exec-out screencap -p > emulator-results/connections.png
 adb shell input tap 55 325
 sleep 2

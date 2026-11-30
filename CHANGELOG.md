@@ -1,5 +1,12 @@
 # H3LM Car
 
+## 0.9.9 — Independent GPS speed and road-limit diagnostics
+
+- Use direct GPS speed when available; derive only a clearly marked, short-lived estimate from accurate consecutive positions when speed is missing. Suppress estimated overspeed alerts.
+- Fetch and match explicit OSM road limits independently of reported speed and heading; reject ambiguous, conditional, lane-specific or unverified limits. Keep location sharing opt-in.
+- Display separate speed and road-limit diagnostic status; avoid redundant gauge redraws.
+
+
 ## 0.9.8 — Location follow recovery
 
 - Restore GPS following when opening maps, after temporary gestures or on tapping recenter; keep route-preview behavior and add option to disable automatic gesture recovery.
