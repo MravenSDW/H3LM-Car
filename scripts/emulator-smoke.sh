@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=16' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=17' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -115,6 +115,21 @@ adb pull /sdcard/h3lm-ui.xml emulator-results/connections.xml
 grep -q 'Centrum połączeń' emulator-results/connections.xml
 grep -q 'Dokładna lokalizacja' emulator-results/connections.xml
 adb exec-out screencap -p > emulator-results/connections.png
+adb shell input tap 55 325
+sleep 2
+tap_text "Szukaj"
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/spotify-search.xml
+grep -q 'Utwór, wykonawca lub playlista' emulator-results/spotify-search.xml
+adb exec-out screencap -p > emulator-results/spotify-search.png
+for category in "Ogólne" "Wygląd" "Dashboard" "Multimedia" "Nawigacja" "System"; do
+  adb shell input tap 55 664
+  sleep 1
+  tap_text "$category"
+  adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+  adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-category.xml >/dev/null
+  grep -q '‹' /tmp/h3lm-category.xml
+done
 adb logcat -d -s AndroidRuntime:E > emulator-results/android-runtime.txt
 if grep -q 'Process: com.h3lm.car' emulator-results/android-runtime.txt; then
   echo "H3LM crashed during smoke test"

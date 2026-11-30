@@ -1,5 +1,12 @@
 # H3LM Car
 
+## 0.9.7 — Automotive media and performance
+
+- Media hub: recommendations, searchable tracks and playlists, saved library and favorites, persistent mini-player, on-demand queue.
+- Cache cover artwork separately from API requests; skip stale image jobs, reduce hidden UI work, throttle camera following and connectivity checks.
+- Preserve six settings cards and improve touch focus; add selectable performance mode. Smoke test checks settings navigation and media search.
+
+
 ## 0.9.6 — GPS diagnostics and lightweight dashboard
 
 - Request both precise and approximate Android location permissions and expose a direct recovery path through application/location settings. Subscribe to available Android providers and Google fused location; reject stale or insufficiently accurate speed data.
