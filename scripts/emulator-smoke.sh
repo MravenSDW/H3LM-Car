@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=17' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=18' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -130,6 +130,17 @@ for category in "Ogólne" "Wygląd" "Dashboard" "Multimedia" "Nawigacja" "System
   adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-category.xml >/dev/null
   grep -q '‹' /tmp/h3lm-category.xml
 done
+adb shell input tap 55 212
+sleep 2
+tap_text "Moja lokalizacja · śledzenie aktywne"
+adb emu geo fix 4.68 51.90
+sleep 2
+adb emu geo fix 4.681 51.901
+sleep 2
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/gps-follow.xml
+grep -q 'Moja lokalizacja · śledzenie aktywne' emulator-results/gps-follow.xml
+adb exec-out screencap -p > emulator-results/gps-follow.png
 adb logcat -d -s AndroidRuntime:E > emulator-results/android-runtime.txt
 if grep -q 'Process: com.h3lm.car' emulator-results/android-runtime.txt; then
   echo "H3LM crashed during smoke test"

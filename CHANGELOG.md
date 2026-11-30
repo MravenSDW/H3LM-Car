@@ -1,5 +1,12 @@
 # H3LM Car
 
+## 0.9.8 — Location follow recovery
+
+- Restore GPS following when opening maps, after temporary gestures or on tapping recenter; keep route-preview behavior and add option to disable automatic gesture recovery.
+- Retry location subscriptions when signal is absent and recover recent fixes with missing monotonic timestamps; never infer location or speed.
+- Center on real first fix, resume both map providers, and show neutral map before a fix.
+
+
 ## 0.9.7 — Automotive media and performance
 
 - Media hub: recommendations, searchable tracks and playlists, saved library and favorites, persistent mini-player, on-demand queue.
