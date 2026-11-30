@@ -56,11 +56,12 @@ grep -q 'Wygląd' emulator-results/appearance.xml
 tap_text() {
   adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
   adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-ui.xml >/dev/null
-  coords=$(python3 - "$1" <<'PY'
+  coords=$(python3 - "$1" "${2:-any}" <<'PY'
 import re,sys,xml.etree.ElementTree as ET
 for n in ET.parse('/tmp/h3lm-ui.xml').iter('node'):
     if (n.get('text') or '').casefold()==sys.argv[1].casefold() or (n.get('content-desc') or '').casefold()==sys.argv[1].casefold():
         x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
+        if sys.argv[2]=="body" and (x1+x2)//2<130: continue
         print((x1+x2)//2,(y1+y2)//2);break
 else: sys.exit(1)
 PY
@@ -127,10 +128,11 @@ adb exec-out screencap -p > emulator-results/spotify-search.png
 for category in "Ogólne" "Wygląd" "Dashboard" "Multimedia" "Nawigacja" "System"; do
   adb shell input tap 55 664
   sleep 1
-  tap_text "$category"
+  echo "Testing settings category: $category"
+  tap_text "$category" body
   adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
   adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-category.xml >/dev/null
-  grep -q '‹' /tmp/h3lm-category.xml
+  grep -q '‹' /tmp/h3lm-category.xml || { echo "Category did not open: $category"; exit 1; }
 done
 adb shell input tap 55 212
 sleep 2
