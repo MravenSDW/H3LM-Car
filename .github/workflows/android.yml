@@ -21,6 +21,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/h3lm-layout"
           javac -d "$RUNNER_TEMP/h3lm-layout" app/src/main/java/com/h3lm/car/LayoutMetrics.java scripts/LayoutMetricsTest.java
           java -cp "$RUNNER_TEMP/h3lm-layout" com.h3lm.car.LayoutMetricsTest
+      - name: Fetch official Spotify Android App Remote SDK
+        run: |
+          mkdir -p app/libs
+          curl --fail --location --retry 3 'https://github.com/spotify/android-sdk/releases/download/v0.8.0-appremote_v2.1.0-auth/spotify-app-remote-release-0.8.0.aar' -o app/libs/spotify-app-remote-release-0.8.0.aar
+          unzip -t app/libs/spotify-app-remote-release-0.8.0.aar
       - name: Configure stable signing if available
         id: signing
         env:
@@ -102,12 +107,12 @@ jobs:
         with:
           name: H3LM-Car-debug
           path: apk
-      - name: Download previous permanent-signed 0.9.1 for upgrade verification
+      - name: Download previous permanent-signed 0.9.2 for upgrade verification
         uses: actions/download-artifact@v4
         with:
           name: H3LM-Car-debug
           path: previous
-          run-id: 46302458810
+          run-id: 46305590309
           github-token: ${{ github.token }}
       - name: Enable KVM
         run: |

@@ -7,3 +7,4 @@ local.properties
 *.keystore
 *.p12
 signing.properties
+app/libs/*.aar

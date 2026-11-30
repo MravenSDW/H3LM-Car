@@ -1,5 +1,14 @@
 # H3LM Car
 
+## 0.9.3 — Spotify native connection and map controls
+
+- Add official Spotify App Remote automotive recommendations and navigable collections in "Dla Ciebie". Availability is determined by Spotify, including Radio content.
+- Play directly through installed Spotify when connected; preserve existing OAuth library and Web API playback.
+- Move translucent zoom and location controls into a compact horizontal group above the lower map edge, away from the native compass.
+- Replace the recenter dot with a vector location pin.
+- Preserve package and pinned signing; validate update from 0.9.2.
+
+
 ## 0.9.2 — integrated destination search and Spotify library polish
 
 - Replace system search dialogs with an in-launcher panel: Places API (New) suggestions, address fallback, user-defined Home/Work, local query history, keyboard and voice search when installed.
