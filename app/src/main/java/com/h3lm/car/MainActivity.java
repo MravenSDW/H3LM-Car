@@ -62,6 +62,10 @@ public class MainActivity extends Activity implements LocationListener {
     private LinearLayout navigationPanel;
     private View navigationGap;
     private ImageView maneuverIcon;
+    private TextView maneuverGlyph;
+    private LinearLayout maneuverCard;
+    private LinearLayout mapZoom;
+    private boolean remotePlaylistFallback;
     private TextView maneuverDistance,maneuverRoad,navDestination,navTime,navArrival,navLimit;
     private android.graphics.Bitmap lastManeuverBitmap;
     private SeekBar progress;
@@ -159,9 +163,10 @@ public class MainActivity extends Activity implements LocationListener {
         mapView=new MapView(this);mapView.onCreate(saved);mapFrame.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         mapView.getMapAsync(m->{map=m;mapReady=true;applyStyle();map.setCameraPosition(new CameraPosition.Builder().target(new LatLng(51.90,4.68)).zoom(13).build()); map.addOnCameraMoveStartedListener(reason->{if(reason==1)follow=false;});});
         LinearLayout mapControls=row();mapControls.setPadding(d(8),d(8),d(8),d(8));
-        mapSearch=button("⌕   Dokąd jedziemy?",this::search);mapSearch.setTextSize(15*uiScale());mapSearch.setGravity(Gravity.CENTER_VERTICAL);mapSearch.setBackground(outline(0x990b0d10,6,0x55ffffff));mapSearch.setTextColor(Color.WHITE);mapControls.addView(mapSearch,new LinearLayout.LayoutParams(d(205),d(40)));
+        mapSearch=button("⌕   Dokąd jedziemy?",this::search);mapSearch.setTextSize(17*uiScale());mapSearch.setGravity(Gravity.CENTER_VERTICAL);mapSearch.setBackground(outline(0xbb0b0d10,8,0x55ffffff));mapSearch.setTextColor(Color.WHITE);mapControls.addView(mapSearch,new LinearLayout.LayoutParams(d(255),d(50)));
         FrameLayout.LayoutParams top=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);mapFrame.addView(mapControls,top);
         LinearLayout zoom=row();zoom.setGravity(Gravity.CENTER_VERTICAL);for(String symbol:new String[]{"+","−"}){TextView z=button(symbol,()->zoom(symbol.equals("+")?1:-1));z.setTextSize(22*uiScale());z.setTextColor(Color.WHITE);z.setBackground(outline(0x77090b0e,24,0x66ffffff));z.setContentDescription(symbol.equals("+")?"Powiększ mapę":"Pomniejsz mapę");zoom.addView(z,new LinearLayout.LayoutParams(d(42),d(42)));gap(zoom,5);}ImageButton locate=new ImageButton(this);locate.setImageResource(R.drawable.ic_map_location);locate.setScaleType(ImageView.ScaleType.FIT_CENTER);locate.setPadding(d(10),d(10),d(10),d(10));locate.setBackground(outline(0x77090b0e,24,0x66ffffff));locate.setContentDescription("Moja lokalizacja");locate.setOnClickListener(v->{follow=true;if(google!=null&&google.ready())google.recenter(lastLocation);else if(lastLocation!=null)center();else Toast.makeText(this,"Oczekiwanie na GPS",Toast.LENGTH_SHORT).show();});zoom.addView(locate,new LinearLayout.LayoutParams(d(42),d(42)));FrameLayout.LayoutParams zoomPosition=new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.BOTTOM);zoomPosition.rightMargin=d(8);zoomPosition.bottomMargin=d(48);mapFrame.addView(zoom,zoomPosition);
+        mapZoom=zoom;zoomPosition.bottomMargin=d(8);zoom.setLayoutParams(zoomPosition);
         routeBar=col();routeBar.setPadding(d(10),d(8),d(10),d(8));routeBar.setBackground(outline(CARD,7,BORDER));
         routeInfo=text("",13,WHITE,true);routeInfo.setMaxLines(3);routeBar.addView(routeInfo);gap(routeBar,6);
         LinearLayout routeActions=row();TextView go=button("Rozpocznij nawigację",()->{if(destination!=null)openNavigation(destination);});go.setBackground(bg(RED,5));routeActions.addView(go,new LinearLayout.LayoutParams(0,d(42),1));gap(routeActions,6);routeActions.addView(button("×",this::clearRoute));routeBar.addView(routeActions);
@@ -265,8 +270,8 @@ public class MainActivity extends Activity implements LocationListener {
         mediaCard.post(()->{if(mediaCard.getWidth()<=0)return;int h=mediaCard.getHeight(),w=mediaCard.getWidth();int size=fullMedia?Math.min((int)(w*.47f),Math.max(d(36),mediaBody.getHeight()-d(10))):Math.min(d(95),(int)(h*.47f));size=Math.max(d(28),size);cover.setLayoutParams(new LinearLayout.LayoutParams(size,size));});
     }
     private void renderMusicTabs(){
-        libraryRequest++;applyAlbumAmbient(false);musicTabs.removeAllViews();String[] labels={"Odtwarzacz","Albumy","Playlisty","Ulubione","Dla Ciebie"};for(int i=0;i<labels.length;i++){final int idx=i;TextView b=button(labels[i],()->{musicTab=idx;spotifyOffset=0;collectionUri="";remotePath.clear();renderMusicTabs();});b.setBackground(i==musicTab?bg(musicTab==0?RED:0xff1db954,18):bg(dayMode?0xffe1e4e7:0xff1b1d20,18));if(i==musicTab)b.setTextColor(Color.WHITE);musicTabs.addView(b,new LinearLayout.LayoutParams(0,d(30),1));if(i<labels.length-1)gap(musicTabs,6);}
-        mediaBody.setVisibility(musicTab==0?View.VISIBLE:View.GONE);musicLibrary.setVisibility(musicTab==0?View.GONE:View.VISIBLE);progress.setVisibility(musicTab==0?View.VISIBLE:View.GONE);timesRow.setVisibility(musicTab==0?View.VISIBLE:View.GONE);controls.setVisibility(musicTab==0?View.VISIBLE:View.GONE);if(musicTab==0)return;musicLibrary.removeAllViews();musicLibrary.setPadding(d(12),d(12),d(12),d(12));if(musicTab==4){renderRemoteLibrary();return;}if(SpotifyLibrary.connected()){renderSpotifyLibrary();return;}musicLibrary.addView(button("Połącz bibliotekę Spotify",this::configureSpotify));gap(musicLibrary,8);
+        libraryRequest++;applyAlbumAmbient(false);musicTabs.removeAllViews();if(musicTab==1)musicTab=2;String[] labels={"Odtwarzacz","Playlisty","Ulubione","Dla Ciebie"};int[] ids={0,2,3,4};for(int i=0;i<labels.length;i++){final int idx=ids[i];TextView b=button(labels[i],()->{musicTab=idx;spotifyOffset=0;collectionUri="";remotePlaylistFallback=false;remotePath.clear();renderMusicTabs();});b.setBackground(idx==musicTab?bg(musicTab==0?RED:0xff1db954,18):bg(dayMode?0xffe1e4e7:0xff1b1d20,18));if(idx==musicTab)b.setTextColor(Color.WHITE);musicTabs.addView(b,new LinearLayout.LayoutParams(0,d(30),1));if(i<labels.length-1)gap(musicTabs,6);}
+        mediaBody.setVisibility(musicTab==0?View.VISIBLE:View.GONE);musicLibrary.setVisibility(musicTab==0?View.GONE:View.VISIBLE);progress.setVisibility(musicTab==0?View.VISIBLE:View.GONE);timesRow.setVisibility(musicTab==0?View.VISIBLE:View.GONE);controls.setVisibility(musicTab==0?View.VISIBLE:View.GONE);if(musicTab==0)return;musicLibrary.removeAllViews();musicLibrary.setPadding(d(12),d(12),d(12),d(12));if(musicTab==4||musicTab==2&&remotePlaylistFallback){renderRemoteLibrary();return;}if(SpotifyLibrary.connected()){renderSpotifyLibrary();return;}musicLibrary.addView(button("Połącz bibliotekę Spotify",this::configureSpotify));gap(musicLibrary,8);if(musicTab==2){musicLibrary.addView(button("Playlisty polecane przez Spotify",this::showRemotePlaylists));gap(musicLibrary,8);}
         if(musicTab==3){musicLibrary.addView(text("Ulubione w H3LM",18,WHITE,true));gap(musicLibrary,7);Set<String> saved=prefs.getStringSet("favoriteTracks",Collections.emptySet());if(saved.isEmpty())musicLibrary.addView(text("Zapisz utwór sercem w odtwarzaczu.",13,MUTED,false));else{ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);musicLibrary.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));for(String s:saved){String[] parts=s.split("\\|",4);if(parts.length==4){TextView item=button(parts[2]+" · "+parts[3],()->{if(media!=null&&media.getPackageName().equals(parts[0])&&!parts[1].isEmpty()&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)!=0)media.getTransportControls().playFromMediaId(parts[1],null);else launchPackage(parts[0]);});list.addView(item);gap(list,5);}}}return;}
         musicLibrary.addView(text(musicTab==1?"Albumy":"Playlisty",18,WHITE,true));gap(musicLibrary,7);String info=musicTab==1&&media!=null&&media.getMetadata()!=null?media.getMetadata().getString(MediaMetadata.METADATA_KEY_ALBUM):musicTab==2&&media!=null&&media.getQueueTitle()!=null?media.getQueueTitle().toString():null;
         if(info!=null&&!info.isEmpty())musicLibrary.addView(text((musicTab==1?"Aktualny album: ":"Aktualna kolejka: ")+info,15,WHITE,true));gap(musicLibrary,8);musicLibrary.addView(text("Pełna biblioteka zależy od dostępu udostępnianego przez źródło.",12,MUTED,false));gap(musicLibrary,8);musicLibrary.addView(button("Otwórz bibliotekę w odtwarzaczu",()->{if(media!=null)launchPackage(media.getPackageName());else if(selectedSource>=0)selectSource(selectedSource);else selectSource(0);}));
@@ -305,7 +310,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(obj==null||obj.optString("uri").isEmpty())continue;
                 if(contextUri.isEmpty()&&(tab==1||tab==2))spotifyTile(obj,tab);else spotifyTrack(obj);
             }
-            spotifyBusy=false;spotifyOffset=offset+count;spotifyMore=count>0&&!data.isNull("next")&&!data.optString("next").isEmpty();spotifyLoading.setText("");if(spotifyOffset==0){libraryEmpty(tab==1?"Nie ma zapisanych albumów":"Spotify nie zwróciło elementów",tab==2?"Sprawdź konto i dostęp do prywatnych playlist. Spotify może nie udostępniać kolekcji Radio.":tab==1?"Zapisz album lub polub utwory w Spotify.":"Sprawdź konto i uprawnienia biblioteki.",null);if(contextUri.isEmpty()){spotifyRows.addView(button("Odnów zgodę Spotify",this::authorizeSpotify));gap(spotifyRows,6);spotifyRows.addView(button("Odśwież bibliotekę",this::renderSpotifyLibrary));}}
+            spotifyBusy=false;spotifyOffset=offset+count;spotifyMore=count>0&&!data.isNull("next")&&!data.optString("next").isEmpty();spotifyLoading.setText("");if(spotifyOffset==0){if(tab==2&&contextUri.isEmpty()&&spotifyRemote.ready()){showRemotePlaylists();return;}libraryEmpty(tab==1?"Nie ma zapisanych albumów":"Spotify nie zwróciło elementów",tab==2?"Spotify nie udostępnia zapisanych playlist przez Web API. Możesz przeglądać polecane playlisty i Radio.":tab==1?"Zapisz album lub polub utwory w Spotify.":"Sprawdź konto i uprawnienia biblioteki.",null);if(contextUri.isEmpty()){if(tab==2){spotifyRows.addView(button("Playlisty polecane przez Spotify",this::showRemotePlaylists));gap(spotifyRows,6);}spotifyRows.addView(button("Odnów zgodę Spotify",this::authorizeSpotify));gap(spotifyRows,6);spotifyRows.addView(button("Odśwież bibliotekę",this::renderSpotifyLibrary));}}
             spotifyScroll.post(()->{if(token==libraryRequest&&spotifyMore&&!spotifyBusy&&spotifyRows.getHeight()<=spotifyScroll.getHeight()+d(60))loadSpotifyPage(token);});
         });}catch(Exception ex){runOnUiThread(()->{if(isDestroyed()||token!=libraryRequest||!page.equals("Muzyka"))return;spotifyBusy=false;spotifyMore=false;spotifyLoading.setText("");boolean forbidden=ex instanceof SpotifyLibrary.ApiError&&((SpotifyLibrary.ApiError)ex).status==403;String msg=forbidden?"Spotify udostępnia utwory tylko z playlist, których jesteś właścicielem lub współtwórcą.":ex instanceof SpotifyLibrary.ApiError&&((SpotifyLibrary.ApiError)ex).status==429?"Limit zapytań Spotify. Spróbuj później.":"Sprawdź połączenie i spróbuj ponownie.";if(forbidden&&!contextUri.isEmpty())libraryEmpty("Zawartość niedostępna w H3LM",msg,()->openSpotify(contextUri));else libraryEmpty("Nie udało się wczytać",msg,SpotifyLibrary.connected()?this::renderSpotifyLibrary:this::configureSpotify);});}});
     }
@@ -333,14 +338,15 @@ public class MainActivity extends Activity implements LocationListener {
         playWebSpotify(uri);
     }
     private String spotifyClient(){String id=SpotifyLibrary.clientId();return id.isEmpty()?getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getString("client",""):id;}
-    private void reconnectSpotify(){if(!spotifyRemote.ready()&&getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getBoolean("remoteApproved",false)&&!spotifyClient().isEmpty())spotifyRemote.connect(this,spotifyClient(),false,()->{if(!isDestroyed()&&page.equals("Muzyka")&&musicTab==4)renderRemoteLibrary();},e->{});}
+    private void reconnectSpotify(){if(!spotifyRemote.ready()&&getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getBoolean("remoteApproved",false)&&!spotifyClient().isEmpty())spotifyRemote.connect(this,spotifyClient(),false,()->{if(!isDestroyed()&&page.equals("Muzyka")&&(musicTab==4||musicTab==2&&remotePlaylistFallback))renderRemoteLibrary();},e->{});}
     private void playWebSpotify(String uri){network.execute(()->{try{SpotifyLibrary.play(uri);}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;new android.app.AlertDialog.Builder(this).setTitle("Odtwarzanie Spotify").setMessage("Połącz natywną aplikację Spotify, aby odtwarzać bez wybierania urządzenia w Web API.").setPositiveButton("Połącz i odtwórz",(a,b)->spotifyRemote.connect(this,spotifyClient(),()->spotifyRemote.playUri(uri,()->{},this::spotifyMessage),this::spotifyMessage)).setNeutralButton("Otwórz Spotify",(a,b)->openSpotify(uri)).setNegativeButton("Anuluj",null).show();});}});}
     private void spotifyMessage(String message){runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,message,Toast.LENGTH_LONG).show();});}
-    private boolean remoteVisible(int token){return !isDestroyed()&&token==libraryRequest&&musicTab==4&&page.equals("Muzyka");}
+    private void showRemotePlaylists(){remotePlaylistFallback=true;remotePath.clear();renderRemoteLibrary();}
+    private boolean remoteVisible(int token){return !isDestroyed()&&token==libraryRequest&&(musicTab==4||musicTab==2&&remotePlaylistFallback)&&page.equals("Muzyka");}
     private void renderRemoteLibrary(){
         final int token=++libraryRequest;musicLibrary.removeAllViews();
         if(!spotifyRemote.ready()){
-            musicLibrary.addView(text("Spotify · Dla Ciebie",20,WHITE,true));gap(musicLibrary,8);
+            musicLibrary.addView(text(remotePlaylistFallback?"Spotify · Polecane playlisty":"Spotify · Dla Ciebie",20,WHITE,true));gap(musicLibrary,8);
             musicLibrary.addView(text("Polecane kolekcje dostępne przez oficjalną aplikację Spotify. Nie wszystkie playlisty Radio są udostępniane.",13,MUTED,false));gap(musicLibrary,12);
             musicLibrary.addView(button("Połącz aplikację Spotify",()->{if(spotifyClient().isEmpty()){configureSpotify();return;}spotifyRemote.connect(this,spotifyClient(),()->{getSharedPreferences("h3lm_spotify",MODE_PRIVATE).edit().putBoolean("remoteApproved",true).apply();if(remoteVisible(token))renderRemoteLibrary();},this::spotifyRemoteError);}));gap(musicLibrary,6);
             musicLibrary.addView(button("Odnów zgodę i sprawdź konto",this::authorizeSpotify));
@@ -349,7 +355,8 @@ public class MainActivity extends Activity implements LocationListener {
         com.spotify.protocol.types.ListItem parent=remotePath.isEmpty()?null:remotePath.get(remotePath.size()-1);
         LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);
         if(parent!=null){heading.addView(button("‹",()->{remotePath.remove(remotePath.size()-1);renderRemoteLibrary();}),new LinearLayout.LayoutParams(d(44),d(40)));gap(heading,8);}
-        heading.addView(text(parent==null?"Dla Ciebie · Spotify":parent.title,19,WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
+        heading.addView(text(parent==null?(remotePlaylistFallback?"Polecane playlisty i Radio":"Dla Ciebie · Spotify"):parent.title,19,WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
+        if(remotePlaylistFallback&&parent==null)heading.addView(button("Zapisane ↻",()->{remotePlaylistFallback=false;remotePath.clear();renderSpotifyLibrary();}),new LinearLayout.LayoutParams(d(94),d(40)));
         if(parent!=null&&parent.playable)heading.addView(button("▶",()->spotifyRemote.play(parent,()->{},this::spotifyMessage)),new LinearLayout.LayoutParams(d(48),d(40)));
         musicLibrary.addView(heading);gap(musicLibrary,8);
         ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);musicLibrary.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -360,19 +367,35 @@ public class MainActivity extends Activity implements LocationListener {
         spotifyRemote.browse(parent,offset,result->runOnUiThread(()->{
             if(!remoteVisible(token))return;list.removeView(state);
             if(result==null||result.items==null||result.items.length==0){if(offset==0)list.addView(text("Spotify nie udostępniło tutaj żadnych elementów.",14,MUTED,false));return;}
+            boolean grid=parent==null;for(com.spotify.protocol.types.ListItem item:result.items){if(item!=null&&(item.hasChildren||item.uri!=null&&(item.uri.startsWith("spotify:playlist:")||item.uri.startsWith("spotify:station:"))))grid=true;}
+            LinearLayout tileRow=null;int cell=0,columns=queueOpen?3:4;
             for(com.spotify.protocol.types.ListItem item:result.items){
                 if(item==null)continue;
+                if(grid){
+                    if(cell%columns==0){tileRow=row();tileRow.setWeightSum(columns);list.addView(tileRow,new LinearLayout.LayoutParams(-1,-2));}
+                    final com.spotify.protocol.types.ListItem entry=item;
+                    LinearLayout tile=col();tile.setPadding(d(6),d(6),d(6),d(6));tile.setBackground(bg(dayMode?0xffe1e4e7:0xff202226,10));LinearLayout.LayoutParams tileParams=new LinearLayout.LayoutParams(0,-2,1);tileParams.setMargins(d(3),d(3),d(3),d(3));tileRow.addView(tile,tileParams);
+                    FrameLayout artwork=new FrameLayout(this);artwork.setBackground(bg(0xff16372c,8));artwork.setClipToOutline(true);tile.addView(artwork,new LinearLayout.LayoutParams(-1,d(90)));artwork.post(()->{artwork.getLayoutParams().height=artwork.getWidth();artwork.requestLayout();});
+                    TextView placeholder=text(item.hasChildren?"♫":"♪",30,0xff1db954,true);placeholder.setGravity(Gravity.CENTER);artwork.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
+                    ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);artwork.addView(image,new FrameLayout.LayoutParams(-1,-1));spotifyRemote.image(item,bitmap->runOnUiThread(()->{if(remoteVisible(token)&&bitmap!=null){image.setImageBitmap(bitmap);placeholder.setVisibility(View.GONE);}}));
+                    TextView name=text(item.title==null?"Spotify":item.title,14,WHITE,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(name,new LinearLayout.LayoutParams(-1,d(38)));
+                    TextView sub=text(item.subtitle==null?"":item.subtitle,11,MUTED,false);sub.setMaxLines(1);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(sub);
+                    if(item.hasChildren){tile.setOnClickListener(v->{remotePath.add(entry);renderRemoteLibrary();});if(item.playable)tile.addView(button("▶",()->playRemoteItem(entry)),new LinearLayout.LayoutParams(-1,d(32)));}
+                    else if(item.playable)tile.setOnClickListener(v->playRemoteItem(entry));
+                    cell++;continue;
+                }
                 LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(d(4),d(4),d(4),d(4));
-                ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageResource(R.drawable.brand);line.addView(image,new LinearLayout.LayoutParams(d(48),d(48)));spotifyRemote.image(item,bitmap->runOnUiThread(()->{if(remoteVisible(token))image.setImageBitmap(bitmap);}));gap(line,10);
+                ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackground(bg(0xff16372c,6));line.addView(image,new LinearLayout.LayoutParams(d(48),d(48)));spotifyRemote.image(item,bitmap->runOnUiThread(()->{if(remoteVisible(token))image.setImageBitmap(bitmap);}));gap(line,10);
                 LinearLayout labels=col();TextView name=text(item.title==null?"Spotify":item.title,15,WHITE,true);name.setMaxLines(2);labels.addView(name);TextView subtitle=text(item.subtitle==null?"":item.subtitle,12,MUTED,false);subtitle.setMaxLines(1);labels.addView(subtitle);line.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-                if(item.playable)line.addView(button("▶",()->spotifyRemote.play(item,()->{},this::spotifyMessage)),new LinearLayout.LayoutParams(d(44),d(40)));
+                if(item.playable)line.addView(button("▶",()->playRemoteItem(item)),new LinearLayout.LayoutParams(d(44),d(40)));
                 if(item.hasChildren){line.setOnClickListener(v->{remotePath.add(item);renderRemoteLibrary();});line.addView(button("›",()->{remotePath.add(item);renderRemoteLibrary();}),new LinearLayout.LayoutParams(d(42),d(40)));}
-                else if(item.playable)line.setOnClickListener(v->spotifyRemote.play(item,()->{},this::spotifyMessage));
+                else if(item.playable)line.setOnClickListener(v->playRemoteItem(item));
                 list.addView(line,new LinearLayout.LayoutParams(-1,d(60)));
             }
             int next=offset+result.items.length;if(parent!=null&&next<result.total){TextView more=button("Wczytaj więcej",()->loadRemotePage(parent,next,list,token));more.setOnClickListener(v->{list.removeView(more);loadRemotePage(parent,next,list,token);});list.addView(more);}
         }),error->runOnUiThread(()->{if(remoteVisible(token)){state.setText("Spotify: "+error);list.addView(button("Ponów",this::renderRemoteLibrary));}}));
     }
+    private void playRemoteItem(com.spotify.protocol.types.ListItem item){spotifyRemote.play(item,()->{},e->{if(item.uri!=null&&item.uri.startsWith("spotify:"))spotifyRemote.playUri(item.uri,()->{},this::spotifyMessage);else spotifyMessage(e);});}
     private void openSpotify(String uri){String[] parts=uri.split(":");if(parts.length!=3||!parts[2].matches("[A-Za-z0-9]+"))return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(uri)));}catch(Exception e){startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://open.spotify.com/"+parts[1]+"/"+parts[2])));}}
     private void loadSpotifyImage(ImageView target,String url){if(!url.startsWith("https://i.scdn.co/")&&!url.startsWith("https://image-cdn-ak.spotifycdn.com/")&&!url.startsWith("https://mosaic.scdn.co/"))return;network.execute(()->{try{java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(8000);try(java.io.InputStream in=c.getInputStream()){android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=2;Bitmap art=android.graphics.BitmapFactory.decodeStream(in,null,opts);if(art!=null)runOnUiThread(()->{if(!isDestroyed()&&target.isAttachedToWindow())target.setImageBitmap(art);});}finally{c.disconnect();}}catch(Exception ignored){}});}
     private String currentTrackKey(){if(media==null||media.getMetadata()==null)return null;MediaMetadata m=media.getMetadata();String id=m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),t=m.getString(MediaMetadata.METADATA_KEY_TITLE),a=m.getString(MediaMetadata.METADATA_KEY_ARTIST);if(t==null)return null;return media.getPackageName()+"|"+(id==null?"":id.replace("|",""))+"|"+t.replace("|"," ")+"|"+(a==null?"":a.replace("|"," "));}
@@ -589,32 +612,63 @@ public class MainActivity extends Activity implements LocationListener {
     private LinearLayout buildNavigationPanel(){
         LinearLayout panel=col();panel.setPadding(d(12),d(10),d(12),d(10));panel.setBackground(outline(CARD,14,RED));
         panel.addView(text("NASTĘPNY MANEWR",13,RED,true));gap(panel,5);
-        LinearLayout turn=row();turn.setGravity(Gravity.CENTER_VERTICAL);maneuverIcon=new ImageView(this);maneuverIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);maneuverIcon.setColorFilter(WHITE);turn.addView(maneuverIcon,new LinearLayout.LayoutParams(d(66),d(66)));gap(turn,9);
-        LinearLayout detail=col();maneuverDistance=text("—",30,WHITE,true);maneuverDistance.setMaxLines(1);detail.addView(maneuverDistance);maneuverRoad=text("Oczekiwanie na trasę",16,WHITE,true);maneuverRoad.setMaxLines(2);detail.addView(maneuverRoad);turn.addView(detail,new LinearLayout.LayoutParams(0,-2,1));panel.addView(turn,new LinearLayout.LayoutParams(-1,0,3));
+        LinearLayout turn=row();maneuverCard=turn;turn.setGravity(Gravity.CENTER_VERTICAL);turn.setPadding(d(8),d(6),d(8),d(6));turn.setBackground(bg(0xff08634e,12));maneuverIcon=new ImageView(this);maneuverIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);maneuverIcon.setColorFilter(Color.WHITE);turn.addView(maneuverIcon,new LinearLayout.LayoutParams(d(58),d(58)));
+        maneuverGlyph=text("",46,Color.WHITE,true);maneuverGlyph.setGravity(Gravity.CENTER);turn.addView(maneuverGlyph,new LinearLayout.LayoutParams(d(58),d(65)));maneuverGlyph.setVisibility(View.GONE);gap(turn,7);
+        LinearLayout detail=col();maneuverDistance=text("—",28,Color.WHITE,true);maneuverDistance.setMaxLines(1);detail.addView(maneuverDistance);maneuverRoad=text("Oczekiwanie na trasę",16,Color.WHITE,true);maneuverRoad.setMaxLines(2);detail.addView(maneuverRoad);turn.addView(detail,new LinearLayout.LayoutParams(0,-2,1));panel.addView(turn,new LinearLayout.LayoutParams(-1,0,3));gap(panel,7);
         View divider=new View(this);divider.setBackgroundColor(BORDER);panel.addView(divider,new LinearLayout.LayoutParams(-1,d(1)));gap(panel,7);
         panel.addView(text("CEL PODRÓŻY",12,RED,true));navDestination=text("",19,WHITE,true);navDestination.setMaxLines(2);navDestination.setEllipsize(android.text.TextUtils.TruncateAt.END);panel.addView(navDestination);
         LinearLayout metrics=row();metrics.setGravity(Gravity.CENTER_VERTICAL);LinearLayout summary=col();navTime=text("—",20,WHITE,true);navTime.setMaxLines(2);summary.addView(navTime);navArrival=text("",13,MUTED,false);summary.addView(navArrival);metrics.addView(summary,new LinearLayout.LayoutParams(0,-2,1));navLimit=text("",19,Color.BLACK,true);navLimit.setGravity(Gravity.CENTER);GradientDrawable sign=bg(Color.WHITE,40);sign.setShape(GradientDrawable.OVAL);sign.setStroke(d(5),0xffe60024);navLimit.setBackground(sign);navLimit.setVisibility(View.GONE);metrics.addView(navLimit,new LinearLayout.LayoutParams(d(55),d(55)));panel.addView(metrics,new LinearLayout.LayoutParams(-1,0,2));
         TextView stop=button("✕  Zakończ podróż",this::clearRoute);stop.setBackground(outline(0xff261318,12,RED));stop.setTextColor(Color.WHITE);panel.addView(stop,new LinearLayout.LayoutParams(-1,d(45)));return panel;
     }
     private String navigationDistance(Integer metres){return metres==null||metres<0?"—":metres<1000?metres+" m":String.format(Locale.getDefault(),"%.1f km",metres/1000.0);}
+    private String maneuverSymbol(int type){
+        switch(type){
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_LEFT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.ON_RAMP_LEFT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.OFF_RAMP_LEFT:return "↰";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_RIGHT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.ON_RAMP_RIGHT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.OFF_RAMP_RIGHT:return "↱";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_SLIGHT_LEFT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_KEEP_LEFT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.FORK_LEFT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.MERGE_LEFT:return "↖";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_SLIGHT_RIGHT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_KEEP_RIGHT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.FORK_RIGHT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.MERGE_RIGHT:return "↗";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.STRAIGHT:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.DEPART:
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.NAME_CHANGE:return "↑";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_U_TURN_CLOCKWISE:return "↷";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.TURN_U_TURN_COUNTERCLOCKWISE:return "↶";
+            case com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver.DESTINATION:return "⚑";
+            default:return ""; // native Google header remains for maneuvers not represented accurately
+        }
+    }
     private void updateRouteControls(){
         if(mapSearch==null||activeRouteControls==null)return;
         boolean running=google!=null&&google.guiding(),split=running&&page.equals("Mapa")&&navigationPanel!=null;
         mapSearch.setVisibility(running?View.GONE:View.VISIBLE);activeRouteControls.setVisibility(running&&!split?View.VISIBLE:View.GONE);
         if(navigationPanel!=null){navigationPanel.setVisibility(split?View.VISIBLE:View.GONE);navigationGap.setVisibility(split?View.VISIBLE:View.GONE);}
-        if(running){routeBar.setVisibility(View.GONE);String eta=page.equals("Start")?google.eta():"";routeEta.setText(eta);routeEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);}
+        if(running){routeBar.setVisibility(View.GONE);routeEta.setVisibility(View.GONE);}
+        if(mapZoom!=null){FrameLayout.LayoutParams zp=(FrameLayout.LayoutParams)mapZoom.getLayoutParams();if(zp.bottomMargin!=d(8)){zp.bottomMargin=d(8);mapZoom.setLayoutParams(zp);}}
+        if(activeRouteControls.getLayoutParams() instanceof FrameLayout.LayoutParams){FrameLayout.LayoutParams ap=(FrameLayout.LayoutParams)activeRouteControls.getLayoutParams();if(ap.gravity!=(Gravity.BOTTOM|Gravity.LEFT)){ap.gravity=Gravity.BOTTOM|Gravity.LEFT;ap.leftMargin=d(8);ap.bottomMargin=d(48);activeRouteControls.setLayoutParams(ap);}}
         if(google==null)return;
         com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo info=split?google.navInfo():null;
         com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo step=info==null?null:info.getCurrentStep();
         android.graphics.Bitmap bitmap=step==null?null:step.getManeuverBitmap();
-        boolean hasManeuver=step!=null&&bitmap!=null&&info.getDistanceToCurrentStepMeters()!=null;
-        google.panel(split&&hasManeuver); // keep Google's native instructions if feed is unavailable
+        String glyph=step==null?"":maneuverSymbol(step.getManeuver());
+        Integer metres=info==null?null:info.getDistanceToCurrentStepMeters();
+        boolean hasManeuver=step!=null&&(bitmap!=null||!glyph.isEmpty())&&metres!=null&&metres>=0;
+        google.panel(split,split&&hasManeuver); // hide duplicate ETA independently; preserve native instructions if incomplete
         if(!split)return;
         if(bitmap!=lastManeuverBitmap||maneuverIcon.getDrawable()==null){maneuverIcon.setImageBitmap(bitmap);lastManeuverBitmap=bitmap;}
-        maneuverIcon.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
-        maneuverDistance.setText(hasManeuver?navigationDistance(info.getDistanceToCurrentStepMeters()):google.activeGuidance()?"—":"Obliczanie…");
+        maneuverIcon.setVisibility(bitmap==null?View.GONE:View.VISIBLE);maneuverGlyph.setVisibility(bitmap==null&&!glyph.isEmpty()?View.VISIBLE:View.GONE);maneuverGlyph.setText(glyph);
+        maneuverDistance.setText(metres!=null&&metres>=0?navigationDistance(metres):google.activeGuidance()?"—":"Obliczanie…");
         String road=step==null?"":step.getFullRoadName();String instructions=step==null?"":step.getFullInstructionText();
         maneuverRoad.setText(road!=null&&!road.isEmpty()?road:instructions!=null&&!instructions.isEmpty()?instructions:"Oczekiwanie na manewr");
+        maneuverCard.setVisibility(View.VISIBLE);if(!hasManeuver&&google.activeGuidance()){maneuverIcon.setVisibility(View.GONE);maneuverGlyph.setVisibility(View.GONE);maneuverDistance.setText("Na mapie");maneuverDistance.setTextSize(20*uiScale());maneuverRoad.setText("Wskazówka Google");}else maneuverDistance.setTextSize(28*uiScale());
         navDestination.setText(destinationLabel.isEmpty()?"Wybrany cel":destinationLabel);
         String[] eta=google.eta().split(" · ");navTime.setText(eta.length>=2?eta[0]+" · "+eta[1]:"—");navArrival.setText(eta.length>=3?"Przyjazd "+eta[2]:"");
         int limit=-1;if(prefs.getBoolean("speedLimitEnabled",false)&&freshLocation()&&limitRoads!=null&&limitOrigin!=null&&limitOrigin.distanceTo(lastLocation)<180&&SystemClock.elapsedRealtime()-limitFetched<900000)limit=SpeedLimit.match(limitRoads,lastLocation);

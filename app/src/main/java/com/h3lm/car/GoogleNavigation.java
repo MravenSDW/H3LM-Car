@@ -20,7 +20,7 @@ final class GoogleNavigation {
     private NavigationView view;
     private Navigator navigator;
     private GoogleMap map;
-    private boolean started,resumed,closed,guiding,compact=true,pending,customPanel,feedRegistered;
+    private boolean started,resumed,closed,guiding,compact=true,pending,customPanel,customManeuver,feedRegistered;
     private int routeGeneration;
     private Location position;
     private Runnable changed=()->{};
@@ -45,8 +45,8 @@ final class GoogleNavigation {
     void onChanged(Runnable r){changed=r;}
     void onGesture(Runnable r){gesture=r;if(map!=null)map.setOnCameraMoveStartedListener(reason->{if(reason==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE)gesture.run();});}
     void compact(boolean c){compact=c;updateControls();}
-    void panel(boolean enabled){if(customPanel!=enabled){customPanel=enabled;updateControls();}}
-    private void updateControls(){if(view!=null){view.setRecenterButtonEnabled(false);view.setReportIncidentButtonEnabled(false);view.setSpeedometerEnabled(!compact);view.setSpeedLimitIconEnabled(true);view.setEtaCardEnabled(!compact&&!customPanel);view.setHeaderEnabled(!customPanel);}}
+    void panel(boolean enabled,boolean maneuverAvailable){if(customPanel!=enabled||customManeuver!=maneuverAvailable){customPanel=enabled;customManeuver=maneuverAvailable;updateControls();}}
+    private void updateControls(){if(view!=null){view.setRecenterButtonEnabled(false);view.setReportIncidentButtonEnabled(false);view.setSpeedometerEnabled(!compact);view.setSpeedLimitIconEnabled(true);view.setEtaCardEnabled(!compact&&!customPanel);view.setHeaderEnabled(!customManeuver);}}
     boolean activeGuidance(){return guiding;}
     private void startFeed(){NavFeedService.reset();try{navigator.addArrivalListener(arrival);feedRegistered=navigator.registerServiceForNavUpdates(activity.getPackageName(),NavFeedService.class.getName(),1);}catch(RuntimeException|LinkageError e){feedRegistered=false;}}
     private void stopFeed(){if(navigator!=null){try{navigator.removeArrivalListener(arrival);if(feedRegistered)navigator.unregisterServiceForNavUpdates();}catch(RuntimeException ignored){}}feedRegistered=false;NavFeedService.reset();}
@@ -59,7 +59,7 @@ final class GoogleNavigation {
     void recenter(Location p){if(p!=null)position=new Location(p);if(map!=null&&guiding)followHeading();else if(position!=null)center(position);else message.accept("Oczekiwanie na sygnał GPS.");}
     void center(Location p){if(p!=null)position=new Location(p);if(map!=null&&position!=null&&!guiding){if(activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED&&!map.isMyLocationEnabled())map.setMyLocationEnabled(true);CameraPosition old=map.getCameraPosition();CameraPosition.Builder b=new CameraPosition.Builder(old).target(new LatLng(position.getLatitude(),position.getLongitude())).zoom(old.zoom<5?16:old.zoom);if(position.hasBearing()&&position.hasSpeed()&&position.getSpeed()>1)b.bearing(position.getBearing());map.moveCamera(CameraUpdateFactory.newCameraPosition(b.build()));}}
     void destination(double lat,double lon){if(!ready())return;final int generation=++routeGeneration;pending=true;changed.run();try{Waypoint point=Waypoint.builder().setLatLng(lat,lon).build();navigator.setDestination(point).setOnResultListener(status->{if(closed||generation!=routeGeneration)return;pending=false;if(status==Navigator.RouteStatus.OK){view.setNavigationUiEnabled(true);voice(voice);startFeed();navigator.startGuidance();guiding=true;followHeading();updateControls();}else message.accept("Google: nie udało się obliczyć trasy ("+status+").");changed.run();});}catch(Exception e){pending=false;stopFeed();changed.run();message.accept("Google: nie można rozpocząć prowadzenia.");}}
-    void clear(){routeGeneration++;pending=false;stopFeed();customPanel=false;if(navigator!=null){try{if(guiding)navigator.stopGuidance();navigator.clearDestinations();}catch(Exception ignored){}}guiding=false;if(view!=null){view.setNavigationUiEnabled(false);updateControls();}if(position!=null)center(position);changed.run();}
+    void clear(){routeGeneration++;pending=false;stopFeed();customPanel=false;customManeuver=false;if(navigator!=null){try{if(guiding)navigator.stopGuidance();navigator.clearDestinations();}catch(Exception ignored){}}guiding=false;if(view!=null){view.setNavigationUiEnabled(false);updateControls();}if(position!=null)center(position);changed.run();}
     void start(){started=true;if(view!=null)view.onStart();}
     void resume(){resumed=true;if(view!=null)view.onResume();}
     void pause(){resumed=false;if(view!=null)view.onPause();}

@@ -1,5 +1,13 @@
 # H3LM Car
 
+## 0.9.5 — cleaner map and Spotify collections
+
+- Enlarge map destination search by 25% on both Dashboard and Navigation; move the three translucent controls to the lower map edge.
+- In split navigation, suppress the duplicate native ETA independently of maneuver availability. Display a green maneuver card with the SDK bitmap or a direction glyph derived from the documented maneuver value; retain native instructions whenever the replacement cannot convey a reliable maneuver.
+- Keep the Google speed-limit sign; simplify the dashboard guidance overlay.
+- Remove the redundant Albums tab. Native browse categories and playlist collections use artwork tiles; missing artwork uses a neutral icon instead of repeating the H3LM logo. When saved playlists are unavailable, distinguish recommended collections and Radio from saved playlists, with a retry option.
+- Preserve package and signed update from 0.9.4.
+
 ## 0.9.4 — live guidance panel and Spotify authorization
 
 - Split Navigation into a 70/30 map and route information panel only while a route is active; show distance to maneuver, actual Google maneuver bitmap, road name, destination, remaining distance, ETA and stop action. Native navigation header remains if the documented turn-by-turn feed is absent or stale.
