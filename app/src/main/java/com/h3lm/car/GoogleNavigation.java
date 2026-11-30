@@ -20,12 +20,13 @@ final class GoogleNavigation {
     private NavigationView view;
     private Navigator navigator;
     private GoogleMap map;
-    private boolean started,resumed,closed,guiding,compact=true,pending;
+    private boolean started,resumed,closed,guiding,compact=true,pending,customPanel,feedRegistered;
     private int routeGeneration;
     private Location position;
     private Runnable changed=()->{};
     private Runnable gesture=()->{};
     private boolean voice=true;private String state="Mapa awaryjna";
+    private final Navigator.ArrivalListener arrival=event->{if(event.isFinalDestination()&&guiding){clear();message.accept("Dotarłeś do celu.");}};
     GoogleNavigation(Activity activity,FrameLayout frame,View fallback,java.util.function.Consumer<String> message){this.activity=activity;this.frame=frame;this.fallback=fallback;this.message=message;}
     void init(String key,boolean night){
         if(key==null||key.trim().isEmpty()||closed)return;state="Łączenie z Google…";
@@ -44,7 +45,12 @@ final class GoogleNavigation {
     void onChanged(Runnable r){changed=r;}
     void onGesture(Runnable r){gesture=r;if(map!=null)map.setOnCameraMoveStartedListener(reason->{if(reason==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE)gesture.run();});}
     void compact(boolean c){compact=c;updateControls();}
-    private void updateControls(){if(view!=null){view.setRecenterButtonEnabled(false);view.setReportIncidentButtonEnabled(false);view.setSpeedometerEnabled(!compact);view.setSpeedLimitIconEnabled(!compact);view.setEtaCardEnabled(!compact);}}
+    void panel(boolean enabled){if(customPanel!=enabled){customPanel=enabled;updateControls();}}
+    private void updateControls(){if(view!=null){view.setRecenterButtonEnabled(false);view.setReportIncidentButtonEnabled(false);view.setSpeedometerEnabled(!compact);view.setSpeedLimitIconEnabled(true);view.setEtaCardEnabled(!compact&&!customPanel);view.setHeaderEnabled(!customPanel);}}
+    boolean activeGuidance(){return guiding;}
+    private void startFeed(){NavFeedService.reset();try{navigator.addArrivalListener(arrival);feedRegistered=navigator.registerServiceForNavUpdates(activity.getPackageName(),NavFeedService.class.getName(),1);}catch(RuntimeException|LinkageError e){feedRegistered=false;}}
+    private void stopFeed(){if(navigator!=null){try{navigator.removeArrivalListener(arrival);if(feedRegistered)navigator.unregisterServiceForNavUpdates();}catch(RuntimeException ignored){}}feedRegistered=false;NavFeedService.reset();}
+    com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo navInfo(){return guiding&&feedRegistered?NavFeedService.current():null;}
     String eta(){if(!guiding||navigator==null)return "";try{TimeAndDistance t=navigator.getCurrentTimeAndDistance();if(t==null)return "";int min=Math.max(0,(t.getSeconds()+59)/60);String distance=t.getMeters()<1000?t.getMeters()+" m":String.format(java.util.Locale.getDefault(),"%.1f km",t.getMeters()/1000.0);return (min>=60?(min/60)+" h "+(min%60)+" min":min+" min")+" · "+distance+" · "+new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(System.currentTimeMillis()+t.getSeconds()*1000L));}catch(Exception e){return "";}}
     void night(boolean enabled){if(view!=null)view.setForceNightMode(enabled?ForceNightMode.FORCE_NIGHT:ForceNightMode.FORCE_DAY);}
     void voice(boolean enabled){voice=enabled;if(navigator!=null)navigator.setAudioGuidance(enabled?Navigator.AudioGuidance.VOICE_ALERTS_AND_GUIDANCE:Navigator.AudioGuidance.SILENT);}
@@ -52,8 +58,8 @@ final class GoogleNavigation {
     private void followHeading(){if(map!=null && activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){try{map.setMyLocationEnabled(true);map.followMyLocation(GoogleMap.CameraPerspective.TILTED);updateControls();}catch(SecurityException ex){message.accept("Google: brak dostępu do lokalizacji.");}}}
     void recenter(Location p){if(p!=null)position=new Location(p);if(map!=null&&guiding)followHeading();else if(position!=null)center(position);else message.accept("Oczekiwanie na sygnał GPS.");}
     void center(Location p){if(p!=null)position=new Location(p);if(map!=null&&position!=null&&!guiding){if(activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED&&!map.isMyLocationEnabled())map.setMyLocationEnabled(true);CameraPosition old=map.getCameraPosition();CameraPosition.Builder b=new CameraPosition.Builder(old).target(new LatLng(position.getLatitude(),position.getLongitude())).zoom(old.zoom<5?16:old.zoom);if(position.hasBearing()&&position.hasSpeed()&&position.getSpeed()>1)b.bearing(position.getBearing());map.moveCamera(CameraUpdateFactory.newCameraPosition(b.build()));}}
-    void destination(double lat,double lon){if(!ready())return;final int generation=++routeGeneration;pending=true;changed.run();try{Waypoint point=Waypoint.builder().setLatLng(lat,lon).build();navigator.setDestination(point).setOnResultListener(status->{if(closed||generation!=routeGeneration)return;pending=false;if(status==Navigator.RouteStatus.OK){view.setNavigationUiEnabled(true);voice(voice);navigator.startGuidance();guiding=true;followHeading();updateControls();}else message.accept("Google: nie udało się obliczyć trasy ("+status+").");changed.run();});}catch(Exception e){pending=false;changed.run();message.accept("Google: nie można rozpocząć prowadzenia.");}}
-    void clear(){routeGeneration++;pending=false;if(navigator!=null){try{if(guiding)navigator.stopGuidance();navigator.clearDestinations();}catch(Exception ignored){}}guiding=false;if(view!=null)view.setNavigationUiEnabled(false);if(position!=null)center(position);changed.run();}
+    void destination(double lat,double lon){if(!ready())return;final int generation=++routeGeneration;pending=true;changed.run();try{Waypoint point=Waypoint.builder().setLatLng(lat,lon).build();navigator.setDestination(point).setOnResultListener(status->{if(closed||generation!=routeGeneration)return;pending=false;if(status==Navigator.RouteStatus.OK){view.setNavigationUiEnabled(true);voice(voice);startFeed();navigator.startGuidance();guiding=true;followHeading();updateControls();}else message.accept("Google: nie udało się obliczyć trasy ("+status+").");changed.run();});}catch(Exception e){pending=false;stopFeed();changed.run();message.accept("Google: nie można rozpocząć prowadzenia.");}}
+    void clear(){routeGeneration++;pending=false;stopFeed();customPanel=false;if(navigator!=null){try{if(guiding)navigator.stopGuidance();navigator.clearDestinations();}catch(Exception ignored){}}guiding=false;if(view!=null){view.setNavigationUiEnabled(false);updateControls();}if(position!=null)center(position);changed.run();}
     void start(){started=true;if(view!=null)view.onStart();}
     void resume(){resumed=true;if(view!=null)view.onResume();}
     void pause(){resumed=false;if(view!=null)view.onPause();}

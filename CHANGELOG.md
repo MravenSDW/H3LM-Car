@@ -1,5 +1,13 @@
 # H3LM Car
 
+## 0.9.4 — live guidance panel and Spotify authorization
+
+- Split Navigation into a 70/30 map and route information panel only while a route is active; show distance to maneuver, actual Google maneuver bitmap, road name, destination, remaining distance, ETA and stop action. Native navigation header remains if the documented turn-by-turn feed is absent or stale.
+- Keep native Google speed limit sign visible when guidance provides it; optional advisory OSM speed sign in the side panel only with a fresh, unambiguous match.
+- Spotify PKCE reauthorization requests App Remote and library/playback scopes; retain old session until successful token exchange, provide Android registration instructions and retry, retain approved native connection preference for silent reconnect.
+- Empty Spotify results distinguish API availability from user library contents; allow refresh and reauthorization. Spotify Development Mode restrictions remain.
+- Preserve signed upgrade from 0.9.3.
+
 ## 0.9.3 — Spotify native connection and map controls
 
 - Add official Spotify App Remote automotive recommendations and navigable collections in "Dla Ciebie". Availability is determined by Spotify, including Radio content.

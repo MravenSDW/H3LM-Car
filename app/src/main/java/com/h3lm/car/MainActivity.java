@@ -59,6 +59,11 @@ public class MainActivity extends Activity implements LocationListener {
     private LinearLayout routeBar, mediaBody, metadata, sources, controls;
     private TextView mapSearch, routeEta, endNavigation;
     private LinearLayout activeRouteControls;
+    private LinearLayout navigationPanel;
+    private View navigationGap;
+    private ImageView maneuverIcon;
+    private TextView maneuverDistance,maneuverRoad,navDestination,navTime,navArrival,navLimit;
+    private android.graphics.Bitmap lastManeuverBitmap;
     private SeekBar progress;
     private boolean seeking, fullMedia;
     private String settingsCategory="";private int garageTab=0;
@@ -213,7 +218,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void arrange(String name){
         detach(mapFrame);detach(mediaCard);detach(drive);dash.removeAllViews();right.removeAllViews();dash.setOrientation(LinearLayout.HORIZONTAL);dashClock=null;dashWeather=null;dashTrip=null;queuePanel=null;queueSignature="";
-        if(name.equals("Mapa")){weighted(dash,mapFrame,1);return;}
+        if(name.equals("Mapa")){weighted(dash,mapFrame,70);navigationGap=new View(this);dash.addView(navigationGap,new LinearLayout.LayoutParams(d(8),1));navigationPanel=buildNavigationPanel();dash.addView(navigationPanel,new LinearLayout.LayoutParams(0,-1,30));navigationPanel.setVisibility(View.GONE);navigationGap.setVisibility(View.GONE);return;}
         if(name.equals("Muzyka")){weighted(dash,mediaCard,queueOpen?65:100);if(queueOpen){View separator=new View(this);separator.setBackgroundColor(BORDER);dash.addView(separator,new LinearLayout.LayoutParams(d(1),-1));queuePanel=col();queuePanel.setPadding(d(9),d(7),d(8),d(7));queuePanel.setBackground(premium(BORDER,false));weighted(dash,queuePanel,35);renderQueue();}return;}
         if(!name.equals("Start"))return;
         String preset=prefs.getString("preset","Navigation");
@@ -266,7 +271,9 @@ public class MainActivity extends Activity implements LocationListener {
         musicLibrary.addView(text(musicTab==1?"Albumy":"Playlisty",18,WHITE,true));gap(musicLibrary,7);String info=musicTab==1&&media!=null&&media.getMetadata()!=null?media.getMetadata().getString(MediaMetadata.METADATA_KEY_ALBUM):musicTab==2&&media!=null&&media.getQueueTitle()!=null?media.getQueueTitle().toString():null;
         if(info!=null&&!info.isEmpty())musicLibrary.addView(text((musicTab==1?"Aktualny album: ":"Aktualna kolejka: ")+info,15,WHITE,true));gap(musicLibrary,8);musicLibrary.addView(text("Pełna biblioteka zależy od dostępu udostępnianego przez źródło.",12,MUTED,false));gap(musicLibrary,8);musicLibrary.addView(button("Otwórz bibliotekę w odtwarzaczu",()->{if(media!=null)launchPackage(media.getPackageName());else if(selectedSource>=0)selectSource(selectedSource);else selectSource(0);}));
     }
-    private void configureSpotify(){if(SpotifyLibrary.connected()){new android.app.AlertDialog.Builder(this).setTitle("Spotify połączone").setMessage("Biblioteka jest dostępna w Multimedia.").setNegativeButton("Zamknij",null).setPositiveButton("Rozłącz",(d,i)->{SpotifyLibrary.disconnect();if(page.equals("Muzyka"))renderMusicTabs();}).show();return;}EditText id=new EditText(this);id.setSingleLine();id.setHint("Spotify Client ID");id.setText(getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getString("client",""));new android.app.AlertDialog.Builder(this).setTitle("Połącz Spotify").setMessage("W panelu Spotify Developer dodaj Redirect URI: http://127.0.0.1:8765/callback. Podaj Client ID (nie Client Secret). Autoryzacja odbywa się w przeglądarce Spotify.").setView(id).setNegativeButton("Anuluj",null).setPositiveButton("Połącz",(d,i)->{String value=id.getText().toString().trim();getSharedPreferences("h3lm_spotify",MODE_PRIVATE).edit().putString("client",value).apply();SpotifyLibrary.connect(this,value,m->{if(isDestroyed())return;Toast.makeText(this,m,Toast.LENGTH_LONG).show();if(page.equals("Muzyka"))renderMusicTabs();});}).show();}
+    private void configureSpotify(){if(SpotifyLibrary.connected()){new android.app.AlertDialog.Builder(this).setTitle("Spotify · konto").setMessage("Biblioteka Web API: połączona. App Remote: "+(spotifyRemote.ready()?"połączone":"niepołączone")+". Możesz odnowić zgodę bez usuwania poprzedniej sesji.").setNegativeButton("Zamknij",null).setNeutralButton("Rozłącz",(d,i)->{SpotifyLibrary.disconnect();spotifyRemote.disconnect();getSharedPreferences("h3lm_spotify",MODE_PRIVATE).edit().remove("remoteApproved").apply();if(page.equals("Muzyka"))renderMusicTabs();}).setPositiveButton("Odnów zgodę",(d,i)->authorizeSpotify()).show();return;}authorizeSpotify();}
+    private void authorizeSpotify(){EditText id=new EditText(this);id.setSingleLine();id.setHint("Spotify Client ID");id.setText(spotifyClient());new android.app.AlertDialog.Builder(this).setTitle("Autoryzacja Spotify").setMessage("Zaloguj się na to samo konto co w aplikacji Spotify. Redirect URI: http://127.0.0.1:8765/callback. W Spotify Developer wybierz Web API i Android SDK. Nie wpisuj Client Secret.").setView(id).setNegativeButton("Anuluj",null).setPositiveButton("Autoryzuj",(d,i)->{String value=id.getText().toString().trim();SpotifyLibrary.connect(this,value,m->{if(isDestroyed())return;if(m.equals("Spotify połączone.")){getSharedPreferences("h3lm_spotify",MODE_PRIVATE).edit().putString("client",value).remove("remoteApproved").apply();spotifyRemote.disconnect();}Toast.makeText(this,m,Toast.LENGTH_LONG).show();if(page.equals("Muzyka"))renderMusicTabs();});}).show();}
+    private void spotifyRemoteError(String error){if(isDestroyed())return;new android.app.AlertDialog.Builder(this).setTitle("Spotify · "+error).setMessage("Sprawdź, czy oficjalne Spotify jest zainstalowane i zalogowane. W Spotify Developer wybierz Android SDK, dodaj pakiet com.h3lm.car oraz SHA-1 aktualnego APK:\n89:F1:95:B8:0E:5F:01:CD:07:CB:88:33:A8:2C:3E:31:50:BF:6A:FA\nRedirect URI: http://127.0.0.1:8765/callback. Następnie odnów zgodę.").setPositiveButton("Odnów zgodę",(a,b)->authorizeSpotify()).setNeutralButton("Spotify Developer",(a,b)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://developer.spotify.com/dashboard")))).setNegativeButton("Zamknij",null).show();}
     private String collectionUri="",collectionName="",collectionArt="";
     private ScrollView spotifyScroll;private LinearLayout spotifyRows,spotifyGridRow;private TextView spotifyLoading;private int spotifyGridCount;private boolean spotifyBusy,spotifyMore,derivedAlbums;
     private final Set<String> derivedAlbumUris=new HashSet<>();private final List<LibraryTrackRow> libraryTrackRows=new ArrayList<>();private TextView spotifyHeading;
@@ -297,7 +304,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(obj==null||obj.optString("uri").isEmpty())continue;
                 if(contextUri.isEmpty()&&(tab==1||tab==2))spotifyTile(obj,tab);else spotifyTrack(obj);
             }
-            spotifyBusy=false;spotifyOffset=offset+count;spotifyMore=count>0&&!data.isNull("next")&&!data.optString("next").isEmpty();spotifyLoading.setText("");if(spotifyOffset==0)libraryEmpty(tab==1?"Nie ma zapisanych albumów":"Brak elementów w bibliotece",tab==1?"Zapisz album lub polub utwory w Spotify.":"Dodaj muzykę w Spotify, aby zobaczyć ją tutaj.",null);
+            spotifyBusy=false;spotifyOffset=offset+count;spotifyMore=count>0&&!data.isNull("next")&&!data.optString("next").isEmpty();spotifyLoading.setText("");if(spotifyOffset==0){libraryEmpty(tab==1?"Nie ma zapisanych albumów":"Spotify nie zwróciło elementów",tab==2?"Sprawdź konto i dostęp do prywatnych playlist. Spotify może nie udostępniać kolekcji Radio.":tab==1?"Zapisz album lub polub utwory w Spotify.":"Sprawdź konto i uprawnienia biblioteki.",null);if(contextUri.isEmpty()){spotifyRows.addView(button("Odnów zgodę Spotify",this::authorizeSpotify));gap(spotifyRows,6);spotifyRows.addView(button("Odśwież bibliotekę",this::renderSpotifyLibrary));}}
             spotifyScroll.post(()->{if(token==libraryRequest&&spotifyMore&&!spotifyBusy&&spotifyRows.getHeight()<=spotifyScroll.getHeight()+d(60))loadSpotifyPage(token);});
         });}catch(Exception ex){runOnUiThread(()->{if(isDestroyed()||token!=libraryRequest||!page.equals("Muzyka"))return;spotifyBusy=false;spotifyMore=false;spotifyLoading.setText("");boolean forbidden=ex instanceof SpotifyLibrary.ApiError&&((SpotifyLibrary.ApiError)ex).status==403;String msg=forbidden?"Spotify udostępnia utwory tylko z playlist, których jesteś właścicielem lub współtwórcą.":ex instanceof SpotifyLibrary.ApiError&&((SpotifyLibrary.ApiError)ex).status==429?"Limit zapytań Spotify. Spróbuj później.":"Sprawdź połączenie i spróbuj ponownie.";if(forbidden&&!contextUri.isEmpty())libraryEmpty("Zawartość niedostępna w H3LM",msg,()->openSpotify(contextUri));else libraryEmpty("Nie udało się wczytać",msg,SpotifyLibrary.connected()?this::renderSpotifyLibrary:this::configureSpotify);});}});
     }
@@ -324,7 +331,8 @@ public class MainActivity extends Activity implements LocationListener {
         if(spotifyRemote.ready()){spotifyRemote.playUri(uri,()->{},e->playWebSpotify(uri));return;}
         playWebSpotify(uri);
     }
-    private String spotifyClient(){return getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getString("client","");}
+    private String spotifyClient(){String id=SpotifyLibrary.clientId();return id.isEmpty()?getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getString("client",""):id;}
+    private void reconnectSpotify(){if(!spotifyRemote.ready()&&getSharedPreferences("h3lm_spotify",MODE_PRIVATE).getBoolean("remoteApproved",false)&&!spotifyClient().isEmpty())spotifyRemote.connect(this,spotifyClient(),false,()->{if(!isDestroyed()&&page.equals("Muzyka")&&musicTab==4)renderRemoteLibrary();},e->{});}
     private void playWebSpotify(String uri){network.execute(()->{try{SpotifyLibrary.play(uri);}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;new android.app.AlertDialog.Builder(this).setTitle("Odtwarzanie Spotify").setMessage("Połącz natywną aplikację Spotify, aby odtwarzać bez wybierania urządzenia w Web API.").setPositiveButton("Połącz i odtwórz",(a,b)->spotifyRemote.connect(this,spotifyClient(),()->spotifyRemote.playUri(uri,()->{},this::spotifyMessage),this::spotifyMessage)).setNeutralButton("Otwórz Spotify",(a,b)->openSpotify(uri)).setNegativeButton("Anuluj",null).show();});}});}
     private void spotifyMessage(String message){runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,message,Toast.LENGTH_LONG).show();});}
     private boolean remoteVisible(int token){return !isDestroyed()&&token==libraryRequest&&musicTab==4&&page.equals("Muzyka");}
@@ -333,7 +341,8 @@ public class MainActivity extends Activity implements LocationListener {
         if(!spotifyRemote.ready()){
             musicLibrary.addView(text("Spotify · Dla Ciebie",20,WHITE,true));gap(musicLibrary,8);
             musicLibrary.addView(text("Polecane kolekcje dostępne przez oficjalną aplikację Spotify. Nie wszystkie playlisty Radio są udostępniane.",13,MUTED,false));gap(musicLibrary,12);
-            musicLibrary.addView(button("Połącz aplikację Spotify",()->{if(spotifyClient().isEmpty()){configureSpotify();return;}spotifyRemote.connect(this,spotifyClient(),()->{if(remoteVisible(token))renderRemoteLibrary();},this::spotifyMessage);}));
+            musicLibrary.addView(button("Połącz aplikację Spotify",()->{if(spotifyClient().isEmpty()){configureSpotify();return;}spotifyRemote.connect(this,spotifyClient(),()->{getSharedPreferences("h3lm_spotify",MODE_PRIVATE).edit().putBoolean("remoteApproved",true).apply();if(remoteVisible(token))renderRemoteLibrary();},this::spotifyRemoteError);}));gap(musicLibrary,6);
+            musicLibrary.addView(button("Odnów zgodę i sprawdź konto",this::authorizeSpotify));
             return;
         }
         com.spotify.protocol.types.ListItem parent=remotePath.isEmpty()?null:remotePath.get(remotePath.size()-1);
@@ -576,7 +585,40 @@ public class MainActivity extends Activity implements LocationListener {
     private void findAddresses(String query,int token){if(!Geocoder.isPresent()){if(currentPlaceRequest(token)){searchResults.removeAllViews();searchResults.addView(text("Wyszukiwanie adresów niedostępne. Włącz Places API (New) w Google Cloud.",14,MUTED,false));}return;}network.execute(()->{try{List<Address> results=new Geocoder(this).getFromLocationName(query,6);runOnUiThread(()->{if(!currentPlaceRequest(token))return;searchResults.removeAllViews();if(results==null||results.isEmpty()){searchResults.addView(text("Nie znaleziono adresu.",14,MUTED,false));return;}for(Address a:results){String label=a.getAddressLine(0);if(label==null)label=query;final String value=label;addPlaceRow("⌖",value,"Wynik wyszukiwania adresu",()->acceptPlace(query,value,a.getLatitude(),a.getLongitude()));}});}catch(Exception e){runOnUiThread(()->{if(currentPlaceRequest(token)){searchResults.removeAllViews();searchResults.addView(text("Nie udało się wyszukać adresu. Sprawdź internet.",14,MUTED,false));}});}});}
     private void acceptPlace(String query,String label,double lat,double lon){rememberQuery(query);closeSearch();selectDestination(new LatLng(lat,lon),label);}
     private void externalQuery(String q){if(q.trim().isEmpty())return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(q.trim()))));}catch(ActivityNotFoundException ex){Toast.makeText(this,"Brak aplikacji nawigacyjnej",Toast.LENGTH_SHORT).show();}}
-    private void updateRouteControls(){if(mapSearch==null||activeRouteControls==null)return;boolean running=google!=null&&google.guiding();mapSearch.setVisibility(running?View.GONE:View.VISIBLE);activeRouteControls.setVisibility(running?View.VISIBLE:View.GONE);if(running){routeBar.setVisibility(View.GONE);String eta=page.equals("Start")?google.eta():"";routeEta.setText(eta);routeEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);}}
+    private LinearLayout buildNavigationPanel(){
+        LinearLayout panel=col();panel.setPadding(d(12),d(10),d(12),d(10));panel.setBackground(outline(CARD,14,RED));
+        panel.addView(text("NASTĘPNY MANEWR",13,RED,true));gap(panel,5);
+        LinearLayout turn=row();turn.setGravity(Gravity.CENTER_VERTICAL);maneuverIcon=new ImageView(this);maneuverIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);maneuverIcon.setColorFilter(WHITE);turn.addView(maneuverIcon,new LinearLayout.LayoutParams(d(66),d(66)));gap(turn,9);
+        LinearLayout detail=col();maneuverDistance=text("—",30,WHITE,true);maneuverDistance.setMaxLines(1);detail.addView(maneuverDistance);maneuverRoad=text("Oczekiwanie na trasę",16,WHITE,true);maneuverRoad.setMaxLines(2);detail.addView(maneuverRoad);turn.addView(detail,new LinearLayout.LayoutParams(0,-2,1));panel.addView(turn,new LinearLayout.LayoutParams(-1,0,3));
+        View divider=new View(this);divider.setBackgroundColor(BORDER);panel.addView(divider,new LinearLayout.LayoutParams(-1,d(1)));gap(panel,7);
+        panel.addView(text("CEL PODRÓŻY",12,RED,true));navDestination=text("",19,WHITE,true);navDestination.setMaxLines(2);navDestination.setEllipsize(android.text.TextUtils.TruncateAt.END);panel.addView(navDestination);
+        LinearLayout metrics=row();metrics.setGravity(Gravity.CENTER_VERTICAL);LinearLayout summary=col();navTime=text("—",20,WHITE,true);navTime.setMaxLines(2);summary.addView(navTime);navArrival=text("",13,MUTED,false);summary.addView(navArrival);metrics.addView(summary,new LinearLayout.LayoutParams(0,-2,1));navLimit=text("",19,Color.BLACK,true);navLimit.setGravity(Gravity.CENTER);GradientDrawable sign=bg(Color.WHITE,40);sign.setShape(GradientDrawable.OVAL);sign.setStroke(d(5),0xffe60024);navLimit.setBackground(sign);navLimit.setVisibility(View.GONE);metrics.addView(navLimit,new LinearLayout.LayoutParams(d(55),d(55)));panel.addView(metrics,new LinearLayout.LayoutParams(-1,0,2));
+        TextView stop=button("✕  Zakończ podróż",this::clearRoute);stop.setBackground(outline(0xff261318,12,RED));stop.setTextColor(Color.WHITE);panel.addView(stop,new LinearLayout.LayoutParams(-1,d(45)));return panel;
+    }
+    private String navigationDistance(Integer metres){return metres==null||metres<0?"—":metres<1000?metres+" m":String.format(Locale.getDefault(),"%.1f km",metres/1000.0);}
+    private void updateRouteControls(){
+        if(mapSearch==null||activeRouteControls==null)return;
+        boolean running=google!=null&&google.guiding(),split=running&&page.equals("Mapa")&&navigationPanel!=null;
+        mapSearch.setVisibility(running?View.GONE:View.VISIBLE);activeRouteControls.setVisibility(running&&!split?View.VISIBLE:View.GONE);
+        if(navigationPanel!=null){navigationPanel.setVisibility(split?View.VISIBLE:View.GONE);navigationGap.setVisibility(split?View.VISIBLE:View.GONE);}
+        if(running){routeBar.setVisibility(View.GONE);String eta=page.equals("Start")?google.eta():"";routeEta.setText(eta);routeEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);}
+        if(google==null)return;
+        com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo info=split?google.navInfo():null;
+        com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo step=info==null?null:info.getCurrentStep();
+        android.graphics.Bitmap bitmap=step==null?null:step.getManeuverBitmap();
+        boolean hasManeuver=step!=null&&bitmap!=null&&info.getDistanceToCurrentStepMeters()!=null;
+        google.panel(split&&hasManeuver); // keep Google's native instructions if feed is unavailable
+        if(!split)return;
+        if(bitmap!=lastManeuverBitmap||maneuverIcon.getDrawable()==null){maneuverIcon.setImageBitmap(bitmap);lastManeuverBitmap=bitmap;}
+        maneuverIcon.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
+        maneuverDistance.setText(hasManeuver?navigationDistance(info.getDistanceToCurrentStepMeters()):google.activeGuidance()?"—":"Obliczanie…");
+        String road=step==null?"":step.getFullRoadName();String instructions=step==null?"":step.getFullInstructionText();
+        maneuverRoad.setText(road!=null&&!road.isEmpty()?road:instructions!=null&&!instructions.isEmpty()?instructions:"Oczekiwanie na manewr");
+        navDestination.setText(destinationLabel.isEmpty()?"Wybrany cel":destinationLabel);
+        String[] eta=google.eta().split(" · ");navTime.setText(eta.length>=2?eta[0]+" · "+eta[1]:"—");navArrival.setText(eta.length>=3?"Przyjazd "+eta[2]:"");
+        int limit=-1;if(prefs.getBoolean("speedLimitEnabled",false)&&freshLocation()&&limitRoads!=null&&limitOrigin!=null&&limitOrigin.distanceTo(lastLocation)<180&&SystemClock.elapsedRealtime()-limitFetched<900000)limit=SpeedLimit.match(limitRoads,lastLocation);
+        navLimit.setVisibility(limit>0?View.VISIBLE:View.GONE);if(limit>0){navLimit.setText(Integer.toString(limit));navLimit.setContentDescription("Orientacyjne ograniczenie OSM: "+limit+" km/h");}
+    }
     private void openNavigation(LatLng p){if(google!=null&&google.ready()){routeBar.setVisibility(View.GONE);google.destination(p.getLatitude(),p.getLongitude());return;}Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+p.getLatitude()+","+p.getLongitude()));try{startActivity(i);}catch(ActivityNotFoundException ex){externalQuery(p.getLatitude()+","+p.getLongitude());}}
     private void selectDestination(LatLng p,String label){
         clearRoute();destination=p;destinationLabel=label;follow=false;routeInfo.setText(label);routeBar.setVisibility(View.VISIBLE);show("Mapa");
@@ -690,7 +732,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override public void onProviderDisabled(String p){lastLocation=null;gauge.setSpeed(-1);statusGps.setText("GPS —");statusGps.setTextColor(MUTED);}
     @Override public void onStatusChanged(String p,int s,Bundle e){}
     @Override public void onStart(){super.onStart();mapView.onStart();if(google!=null)google.start();started=true;}
-    @Override public void onResume(){super.onResume();mapView.onResume();if(google!=null)google.resume();active=true;setBrightness();handler.post(tick);if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)startGps();else if(!prefs.getBoolean("asked",false)){prefs.edit().putBoolean("asked",true).apply();requestGps();}}
+    @Override public void onResume(){super.onResume();mapView.onResume();if(google!=null)google.resume();active=true;setBrightness();handler.post(tick);reconnectSpotify();if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)startGps();else if(!prefs.getBoolean("asked",false)){prefs.edit().putBoolean("asked",true).apply();requestGps();}}
     @Override public void onPause(){active=false;handler.removeCallbacks(tick);if(tripActive)finishTrip();if(locations!=null)locations.removeUpdates(this);if(google!=null)google.pause();mapView.onPause();super.onPause();}
     @Override public void onStop(){started=false;if(google!=null)google.stop();mapView.onStop();super.onStop();}
     @Override public void onDestroy(){spotifyRemote.close();network.shutdownNow();if(google!=null)google.destroy();mapView.onDestroy();super.onDestroy();}

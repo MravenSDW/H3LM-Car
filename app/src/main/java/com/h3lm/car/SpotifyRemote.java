@@ -12,21 +12,25 @@ final class SpotifyRemote {
     private boolean closed, connecting;
     boolean ready(){return remote!=null&&remote.isConnected();}
     void connect(Activity activity,String client,Runnable success,Consumer<String> failure){
+        connect(activity,client,true,success,failure);
+    }
+    void connect(Activity activity,String client,boolean prompt,Runnable success,Consumer<String> failure){
         if(ready()){success.run();return;}
         if(connecting)return;
         if(!client.matches("[a-fA-F0-9]{32}")){failure.accept("Najpierw skonfiguruj Client ID Spotify.");return;}
         connecting=true;
         ConnectionParams params=new ConnectionParams.Builder(client)
-            .setRedirectUri("http://127.0.0.1:8765/callback").showAuthView(true).build();
+            .setRedirectUri("http://127.0.0.1:8765/callback").showAuthView(prompt).build();
         SpotifyAppRemote.connect(activity,params,new Connector.ConnectionListener(){
+            private boolean wasConnected;
             @Override public void onConnected(SpotifyAppRemote value){
                 connecting=false;
                 if(closed){SpotifyAppRemote.disconnect(value);return;}
-                remote=value;activity.runOnUiThread(success);
+                wasConnected=true;remote=value;activity.runOnUiThread(success);
             }
             @Override public void onFailure(Throwable error){
-                connecting=false;
-                if(!closed)activity.runOnUiThread(()->failure.accept("Spotify: "+error.getClass().getSimpleName()+". Sprawdź aplikację Spotify i konfigurację Android w Spotify Developer."));
+                connecting=false;remote=null;
+                if(!closed&&!wasConnected)activity.runOnUiThread(()->failure.accept(error.getClass().getSimpleName()));
             }
         });
     }
@@ -50,4 +54,5 @@ final class SpotifyRemote {
         remote.getImagesApi().getImage(item.imageUri).setResultCallback(result::accept);
     }
     void close(){closed=true;if(remote!=null)SpotifyAppRemote.disconnect(remote);remote=null;}
+    void disconnect(){if(remote!=null)SpotifyAppRemote.disconnect(remote);remote=null;}
 }
