@@ -26,8 +26,8 @@ final class GoogleNavigation {
     private Runnable changed=()->{};
     private Runnable gesture=()->{};
     private boolean voice=true;private String state="Mapa awaryjna";
-    private final Navigator.ArrivalListener arrival=event->{if(event.isFinalDestination()&&guiding){clear();message.accept("Dotarłeś do celu.");}};
-    GoogleNavigation(Activity activity,FrameLayout frame,View fallback,java.util.function.Consumer<String> message){this.activity=activity;this.frame=frame;this.fallback=fallback;this.message=message;}
+    private final Navigator.ArrivalListener arrival;
+    GoogleNavigation(Activity activity,FrameLayout frame,View fallback,java.util.function.Consumer<String> message){this.activity=activity;this.frame=frame;this.fallback=fallback;this.message=message;arrival=event->{if(event.isFinalDestination()&&guiding){clear();this.message.accept("Dotarłeś do celu.");}};}
     void init(String key,boolean night){
         if(key==null||key.trim().isEmpty()||closed)return;state="Łączenie z Google…";
         try{
