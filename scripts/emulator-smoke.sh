@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=24' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=25' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -76,6 +76,35 @@ PY
   adb shell input tap $coords
   sleep 3
 }
+# Exercise app paging without assuming an exact number of installed apps.
+adb shell input tap 55 438
+sleep 3
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/apps-paging.xml >/dev/null
+grep -q 'Następna strona aplikacji' emulator-results/apps-paging.xml
+pages=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse('emulator-results/apps-paging.xml').iter('node'):
+    m=re.fullmatch(r'1 / (\d+)',n.get('text',''))
+    if m: print(m.group(1));break
+else: raise SystemExit('Missing page indicator')
+PY
+)
+if [[ "$pages" -gt 1 ]]; then
+  adb shell input swipe 1250 360 350 360 230
+  sleep 1
+  adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+  adb pull /sdcard/h3lm-ui.xml emulator-results/apps-next.xml >/dev/null
+  grep -q "2 / $pages" emulator-results/apps-next.xml
+  tap_text "Poprzednia strona aplikacji"
+  adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+  adb pull /sdcard/h3lm-ui.xml emulator-results/apps-back.xml >/dev/null
+  grep -q "1 / $pages" emulator-results/apps-back.xml
+fi
+adb shell input tap 55 664
+sleep 1
+adb shell input tap 810 240
+sleep 2
 for item in "Blue Precision:1" "Emerald:2" "Amber:3" "Carbon:4" "Red Precision:0"; do
   name="${item%:*}"
   idx="${item#*:}"
