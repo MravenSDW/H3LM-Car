@@ -1,6 +1,10 @@
 # H3LM Car
 
-## 0.9.10 — Work in progress
+## 0.9.10 — Sport garage and reorganized settings
+
+- Sport vehicle profile: enlarged car artwork, 2×2 editable parameter cards and accent lighting.
+- Service dashboard: 3-column reminder cards, previous/next service, real status, history and existing edit forms.
+- Reorganize all six settings sections with consistent cards, readable controls and live connection diagnostics; add map theme/follow delay, UI scale, preferred source, default queue and explicit performance choices.
 
 - Add a passive CAN vehicle-interface diagnostic that identifies visible HCN/CarInfo and FYT/SYU applications or Android Automotive capability. It does not claim that telemetry is connected, send commands, use root or simulate data. Native CarInfo can be opened when available.
 

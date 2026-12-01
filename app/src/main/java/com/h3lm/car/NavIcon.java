@@ -23,6 +23,16 @@ final class NavIcon extends View{
             case "Wygląd":c.drawRoundRect(3,4,21,20,2,2,p);c.drawCircle(8,9,1.8f,p);line(c,4,18,10,12,14,16,18,11,21,15);break;
             case "Dashboard":c.drawArc(3,3,21,21,155,230,false,p);line(c,12,12,17,7);c.drawCircle(12,12,1,p);line(c,4,19,20,19);break;
             case "Warstwy":line(c,12,3,22,8,12,13,2,8,12,3);line(c,2,12,12,17,22,12);line(c,2,16,12,21,22,16);break;
+            case "Wi-Fi":c.drawArc(1,2,23,24,220,100,false,p);c.drawArc(5,7,19,21,220,100,false,p);c.drawArc(9,12,15,18,220,100,false,p);c.drawCircle(12,19,1,p);break;
+            case "Bluetooth":line(c,12,2,12,22,18,16,6,6);line(c,12,2,18,8,6,18);break;
+            case "Połączenia":c.save();c.rotate(-42,12,12);c.drawRoundRect(3,8,12,16,4,4,p);c.drawRoundRect(12,8,21,16,4,4,p);line(c,9,12,15,12);c.restore();break;
+            case "Lokalizacja":c.drawCircle(12,11,8,p);c.drawCircle(12,11,3,p);line(c,12,1,12,3);line(c,12,19,12,22);line(c,2,11,4,11);line(c,20,11,22,11);break;
+            case "Głos":line(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);c.drawArc(8,5,21,19,-55,110,false,p);break;
+            case "Radio":c.drawRoundRect(3,4,13,22,1,1,p);c.drawRect(5,6,11,12,p);line(c,13,10,16,10,16,19,19,19,19,7,17,5);break;
+            case "Eksport":c.drawRoundRect(4,8,20,21,2,2,p);line(c,12,15,12,2);line(c,7,7,12,2,17,7);break;
+            case "Import":c.drawRoundRect(4,8,20,21,2,2,p);line(c,12,2,12,15);line(c,7,10,12,15,17,10);break;
+            case "Olej":line(c,2,10,7,10,7,7,15,7,19,11,23,8,22,12,17,15,7,15,4,12,2,10);line(c,8,5,14,5);break;
+            case "Filtr":c.drawRoundRect(3,5,21,19,1,1,p);for(int x=6;x<21;x+=4)line(c,x,7,x,17);break;
             default:c.drawCircle(12,12,4,p);for(int i=0;i<8;i++){c.save();c.rotate(i*45,12,12);line(c,10,3,10,1,14,1,14,3);line(c,10,3,7,4);c.restore();}c.drawCircle(12,12,9,p);break;
         }c.restore();
     }

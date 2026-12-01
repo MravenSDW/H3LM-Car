@@ -145,6 +145,24 @@ adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/gps-follow.xml
 grep -q 'Moja lokalizacja · śledzenie aktywne' emulator-results/gps-follow.xml
 adb exec-out screencap -p > emulator-results/gps-follow.png
+adb shell input tap 55 551
+sleep 2
+tap_text "Pojazd"
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/garage-sport.xml
+grep -q 'Przebieg' emulator-results/garage-sport.xml
+grep -q 'Edytuj profil pojazdu' emulator-results/garage-sport.xml
+adb exec-out screencap -p > emulator-results/garage-sport.png
+tap_text "Serwis"
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/service-sport.xml
+grep -q 'Harmonogram serwisowy' emulator-results/service-sport.xml
+tap_text "Olej silnikowy + filtr"
+adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
+adb pull /sdcard/h3lm-ui.xml emulator-results/service-edit.xml
+grep -q 'Interwał' emulator-results/service-edit.xml
+adb shell input keyevent 4
+adb exec-out screencap -p > emulator-results/service-sport.png
 adb logcat -d -s AndroidRuntime:E > emulator-results/android-runtime.txt
 if grep -q 'Process: com.h3lm.car' emulator-results/android-runtime.txt; then
   echo "H3LM crashed during smoke test"
