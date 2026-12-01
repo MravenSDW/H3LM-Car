@@ -24,7 +24,7 @@ final class VehicleConnectionProbe {
 
     static String diagnosis(Context c){
         String family=platform(c);
-        return family+" · "+Build.MODEL+"\nBrak potwierdzonego interfejsu odczytu danych pojazdu";
+        String detail=installed(c,HCN)?"CarInfo zainstalowane · "+(carInfo(c)!=null?"można otworzyć":"brak dostępnego ekranu"):"CarInfo niewykryte";return family+" · "+Build.MODEL+" · Android API "+Build.VERSION.SDK_INT+"\n"+detail+"\nOdczyt CAN: brak potwierdzonego publicznego interfejsu danych pojazdu";
     }
 
     static Intent carInfo(Context c){return installed(c,HCN)?c.getPackageManager().getLaunchIntentForPackage(HCN):null;}
