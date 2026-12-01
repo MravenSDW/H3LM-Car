@@ -101,6 +101,7 @@ public class MainActivity extends Activity implements LocationListener {
     private String fusedState="Nie sprawdzono",locationSource="";
     private boolean locationRunning=false,mapLibStarted=false,mapLibResumed=false;
     private TextView dashboardSwap,miniManeuver,miniRoad,miniStatus,miniEta;
+    private LinearLayout sourceHeader;
     private boolean dashboardMusic,largeMedia;
     private final Map<String,TextView> diagnosticValues=new LinkedHashMap<>();
     private String spotifyDiagnostic="Nie testowano";
@@ -176,7 +177,7 @@ public class MainActivity extends Activity implements LocationListener {
         TextView label=text("H3LM",18,WHITE,true);status.addView(label);gap(status,5);status.addView(text("CAR",18,RED,true));gap(status,12);
         TextView slash=text("/",21,RED,false);status.addView(slash);gap(status,12);pageTitle=text("",16,WHITE,true);status.addView(pageTitle);
         View spacer=new View(this);status.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
-        dashboardSwap=button("⇄ Zmień układ",this::toggleDashboard);dashboardSwap.setBackground(outline(CARD,8,RED));dashboardSwap.setTextColor(RED);status.addView(dashboardSwap,new LinearLayout.LayoutParams(d(112),d(30)));gap(status,8);
+        dashboardSwap=button("⇄",this::toggleDashboard);dashboardSwap.setContentDescription("⇄ Zmień układ");dashboardSwap.setTextSize(21*uiScale());dashboardSwap.setBackground(outline(tint(),18,RED));dashboardSwap.setTextColor(RED);dashboardSwap.setPadding(0,0,0,0);
         bluetoothStatus=text("BT —",12,MUTED,true);status.addView(bluetoothStatus);gap(status,14);wifiStatus=text("Wi-Fi —",12,MUTED,true);status.addView(wifiStatus);gap(status,14);statusGps=text("GPS —",12,MUTED,false);status.addView(statusGps);gap(status,16);
         weather=text("",12,MUTED,false);weather.setVisibility(View.GONE);gap(status,16);
         clock=text("--:--",18,WHITE,true);status.addView(clock);
@@ -213,7 +214,7 @@ public class MainActivity extends Activity implements LocationListener {
     private LinearLayout mediaPanel(){
         LinearLayout l=col();l.setBackground(outline(CARD,6,BORDER));l.setPadding(d(12),d(8),d(12),d(8));l.setGravity(Gravity.CENTER_VERTICAL);
         musicTabs=row();musicTabs.setVisibility(View.GONE);l.addView(musicTabs,new LinearLayout.LayoutParams(-1,d(32)));
-        sourceLabel=text("MULTIMEDIA",12,RED,true);l.addView(sourceLabel,new LinearLayout.LayoutParams(-1,d(20)));
+        sourceHeader=row();sourceHeader.setGravity(Gravity.CENTER_VERTICAL);sourceLabel=text("MULTIMEDIA",12,RED,true);sourceHeader.addView(sourceLabel,new LinearLayout.LayoutParams(0,d(20),1));sourceHeader.addView(dashboardSwap,new LinearLayout.LayoutParams(d(44),d(32)));l.addView(sourceHeader,new LinearLayout.LayoutParams(-1,d(32)));
         mediaBody=row();mediaBody.setGravity(Gravity.CENTER_VERTICAL);l.addView(mediaBody,new LinearLayout.LayoutParams(-1,0,1));
         cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);cover.setImageResource(R.drawable.brand);cover.setBackground(bg(BG,6));cover.setClipToOutline(true);cover.setOnClickListener(v->{musicTab=0;show("Muzyka");});mediaBody.addView(cover,new LinearLayout.LayoutParams(d(66),d(66)));gap(mediaBody,10);
         metadata=col();metadata.setGravity(Gravity.CENTER_VERTICAL);mediaBody.addView(metadata,new LinearLayout.LayoutParams(0,-1,1));
@@ -310,7 +311,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void layoutMedia(){
         detach(controls);detach(progress);detach(timesRow);metadata.removeAllViews();
         title.setTextSize((largeMedia?29:17)*uiScale());artist.setTextSize((largeMedia?18:13)*uiScale());elapsed.setTextSize((largeMedia?12:10)*uiScale());duration.setTextSize((largeMedia?12:10)*uiScale());
-        sources.setVisibility(View.GONE);sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
+        sources.setVisibility(View.GONE);sourceHeader.setVisibility(fullMedia?View.GONE:View.VISIBLE);sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
         shuffle.setVisibility(fullMedia?View.VISIBLE:View.GONE);repeat.setVisibility(fullMedia?View.VISIBLE:View.GONE);queueButton.setVisibility(fullMedia&&!queueOpen?View.VISIBLE:View.GONE);
         for(int i=0;i<controls.getChildCount();i++){View v=controls.getChildAt(i);boolean main=v==play;int size=d(largeMedia?(main?72:44):(main?38:30));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(size,size);lp.setMargins(d(largeMedia?8:3),0,d(largeMedia?8:3),0);v.setLayoutParams(lp);}
         miniPlayer.setVisibility(fullMedia&&musicTab!=0?View.VISIBLE:View.GONE);musicTabs.setVisibility(fullMedia?View.VISIBLE:View.GONE);favoriteButton.setVisibility(fullMedia?View.VISIBLE:View.GONE);
@@ -327,7 +328,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void renderMusicTabs(){
         libraryRequest++;libraryTrackRows.clear();selectionSignature="";applyAlbumAmbient(false);musicTabs.removeAllViews();if(musicTab==1)musicTab=2;String[] labels={"Dla Ciebie","Szukaj","Biblioteka","Ulubione","Odtwarzacz"};int[] ids={4,5,2,3,0};miniPlayer.setVisibility(musicTab==0?View.GONE:View.VISIBLE);for(int i=0;i<labels.length;i++){final int idx=ids[i];TextView b=button(labels[i],()->{musicTab=idx;spotifyOffset=0;collectionUri="";remotePlaylistFallback=false;remotePath.clear();renderMusicTabs();});b.setBackground(idx==musicTab?bg(musicTab==0?RED:0xff1db954,18):bg(dayMode?0xffe1e4e7:0xff1b1d20,18));if(idx==musicTab)b.setTextColor(Color.WHITE);musicTabs.addView(b,new LinearLayout.LayoutParams(0,d(30),1));if(i<labels.length-1)gap(musicTabs,6);}
-        mediaBody.setVisibility(musicTab==0?View.VISIBLE:View.GONE);musicLibrary.setVisibility(musicTab==0?View.GONE:View.VISIBLE);progress.setVisibility(musicTab==0?View.VISIBLE:View.GONE);timesRow.setVisibility(musicTab==0?View.VISIBLE:View.GONE);controls.setVisibility(musicTab==0?View.VISIBLE:View.GONE);if(musicTab==0)return;musicLibrary.removeAllViews();musicLibrary.setPadding(d(12),d(12),d(12),d(12));if(musicTab==5){renderSpotifySearch();return;}if(musicTab==4||musicTab==2&&remotePlaylistFallback){renderRemoteLibrary();return;}if(SpotifyLibrary.connected()){renderSpotifyLibrary();return;}musicLibrary.addView(button("Połącz bibliotekę Spotify",this::configureSpotify));gap(musicLibrary,8);if(musicTab==2){musicLibrary.addView(button("Playlisty polecane przez Spotify",this::showRemotePlaylists));gap(musicLibrary,8);}
+        mediaBody.setVisibility(musicTab==0?View.VISIBLE:View.GONE);musicLibrary.setVisibility(musicTab==0?View.GONE:View.VISIBLE);progress.setVisibility(musicTab==0?View.VISIBLE:View.GONE);timesRow.setVisibility(musicTab==0?View.VISIBLE:View.GONE);controls.setVisibility(musicTab==0?View.VISIBLE:View.GONE);if(musicTab==0)return;musicLibrary.removeAllViews();musicLibrary.setPadding(d(6),d(8),d(6),d(6));if(musicTab==5){renderSpotifySearch();return;}if(musicTab==4||musicTab==2&&remotePlaylistFallback){renderRemoteLibrary();return;}if(SpotifyLibrary.connected()){renderSpotifyLibrary();return;}musicLibrary.addView(button("Połącz bibliotekę Spotify",this::configureSpotify));gap(musicLibrary,8);if(musicTab==2){musicLibrary.addView(button("Playlisty polecane przez Spotify",this::showRemotePlaylists));gap(musicLibrary,8);}
         if(musicTab==3){musicLibrary.addView(text("Ulubione w H3LM",18,WHITE,true));gap(musicLibrary,7);Set<String> saved=prefs.getStringSet("favoriteTracks",Collections.emptySet());if(saved.isEmpty())musicLibrary.addView(text("Zapisz utwór sercem w odtwarzaczu.",13,MUTED,false));else{ScrollView scroll=new ScrollView(this);LinearLayout list=col();scroll.addView(list);musicLibrary.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));for(String s:saved){String[] parts=s.split("\\|",4);if(parts.length==4){TextView item=button(parts[2]+" · "+parts[3],()->{if(media!=null&&media.getPackageName().equals(parts[0])&&!parts[1].isEmpty()&&media.getPlaybackState()!=null&&(media.getPlaybackState().getActions()&PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)!=0)media.getTransportControls().playFromMediaId(parts[1],null);else launchPackage(parts[0]);});list.addView(item);gap(list,5);}}}return;}
         musicLibrary.addView(text(musicTab==1?"Albumy":"Playlisty",18,WHITE,true));gap(musicLibrary,7);String info=musicTab==1&&media!=null&&media.getMetadata()!=null?media.getMetadata().getString(MediaMetadata.METADATA_KEY_ALBUM):musicTab==2&&media!=null&&media.getQueueTitle()!=null?media.getQueueTitle().toString():null;
         if(info!=null&&!info.isEmpty())musicLibrary.addView(text((musicTab==1?"Aktualny album: ":"Aktualna kolejka: ")+info,15,WHITE,true));gap(musicLibrary,8);musicLibrary.addView(text("Pełna biblioteka zależy od dostępu udostępnianego przez źródło.",12,MUTED,false));gap(musicLibrary,8);musicLibrary.addView(button("Otwórz bibliotekę w odtwarzaczu",()->{if(media!=null)launchPackage(media.getPackageName());else if(selectedSource>=0)selectSource(selectedSource);else selectSource(0);}));
@@ -384,8 +385,8 @@ public class MainActivity extends Activity implements LocationListener {
         String uri=obj.optString("uri"),name=obj.optString("name"),art=spotifyArt(obj);
         LinearLayout tile=col();tile.setPadding(d(10),d(8),d(10),d(9));tile.setGravity(Gravity.CENTER_HORIZONTAL);tile.setBackground(bg(dayMode?0xffe1e4e7:0xff17191c,10));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(d(4),d(4),d(4),d(4));spotifyGridRow.addView(tile,lp);
-        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackground(bg(CARD,9));image.setClipToOutline(true);tile.addView(image,new LinearLayout.LayoutParams(-1,d(130)));tile.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int size=Math.min(r-l-d(20),d(160));if(size>0&&image.getLayoutParams().height!=size)image.setLayoutParams(new LinearLayout.LayoutParams(size,size));});loadSpotifyImage(image,art);
-        gap(tile,5);TextView title=text(name,14,WHITE,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(title,new LinearLayout.LayoutParams(-1,d(38)));
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackground(bg(CARD,9));image.setClipToOutline(true);tile.addView(image,new LinearLayout.LayoutParams(d(108),d(108)));tile.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int size=Math.min(r-l-d(20),d(108));if(size>0&&image.getLayoutParams().height!=size)image.setLayoutParams(new LinearLayout.LayoutParams(size,size));});loadSpotifyImage(image,art);
+        gap(tile,5);TextView title=text(name,15,WHITE,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(title,new LinearLayout.LayoutParams(-1,d(38)));
         String sub=tab==1?spotifyArtists(obj):obj.optJSONObject("owner")==null?"Playlist":obj.optJSONObject("owner").optString("display_name","Playlist");TextView desc=text(sub,11,MUTED,false);desc.setSingleLine(true);desc.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(desc);
         tile.setOnClickListener(v->{collectionUri=uri;collectionName=name;collectionArt=art;if(musicTab==5){musicTab=2;renderMusicTabs();}else renderSpotifyLibrary();});spotifyGridCount++;
     }
@@ -417,7 +418,7 @@ public class MainActivity extends Activity implements LocationListener {
         com.spotify.protocol.types.ListItem parent=remotePath.isEmpty()?null:remotePath.get(remotePath.size()-1);
         LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);
         if(parent!=null){heading.addView(button("‹",()->{remotePath.remove(remotePath.size()-1);renderRemoteLibrary();}),new LinearLayout.LayoutParams(d(44),d(40)));gap(heading,8);}
-        heading.addView(text(parent==null?(remotePlaylistFallback?"Polecane playlisty i Radio":"Dla Ciebie · Spotify"):parent.title,19,WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
+        heading.addView(text(parent==null?(remotePlaylistFallback?"Polecane playlisty i Radio":"Dla Ciebie · Spotify"):remoteHeading(parent.title),19,WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
         if(remotePlaylistFallback&&parent==null)heading.addView(button("Zapisane ↻",()->{remotePlaylistFallback=false;remotePath.clear();renderSpotifyLibrary();}),new LinearLayout.LayoutParams(d(94),d(40)));
         if(parent!=null&&parent.playable)heading.addView(button("▶",()->spotifyRemote.play(parent,()->{},this::spotifyMessage)),new LinearLayout.LayoutParams(d(48),d(40)));
         musicLibrary.addView(heading);gap(musicLibrary,8);
@@ -430,33 +431,25 @@ public class MainActivity extends Activity implements LocationListener {
             if(!remoteVisible(token))return;list.removeView(state);
             if(result==null||result.items==null||result.items.length==0){if(offset==0)list.addView(text("Spotify nie udostępniło tutaj żadnych elementów.",14,MUTED,false));return;}
             boolean grid=parent==null;for(com.spotify.protocol.types.ListItem item:result.items){if(item!=null&&(item.hasChildren||item.uri!=null&&(item.uri.startsWith("spotify:playlist:")||item.uri.startsWith("spotify:station:"))))grid=true;}
-            LinearLayout tileRow=null;int cell=0,columns=queueOpen?3:4;
+            LinearLayout tileRow=null;int cell=0,columns=2;
             for(com.spotify.protocol.types.ListItem item:result.items){
-                if(item==null)continue;
-                if(grid){
-                    if(cell%columns==0){tileRow=row();tileRow.setWeightSum(columns);list.addView(tileRow,new LinearLayout.LayoutParams(-1,-2));}
-                    final com.spotify.protocol.types.ListItem entry=item;
-                    LinearLayout tile=col();tile.setPadding(d(6),d(6),d(6),d(6));tile.setBackground(bg(dayMode?0xffe1e4e7:0xff202226,10));LinearLayout.LayoutParams tileParams=new LinearLayout.LayoutParams(0,-2,1);tileParams.setMargins(d(3),d(3),d(3),d(3));tileRow.addView(tile,tileParams);
-                    FrameLayout artwork=new FrameLayout(this);artwork.setBackground(bg(0xff16372c,8));artwork.setClipToOutline(true);tile.addView(artwork,new LinearLayout.LayoutParams(-1,d(90)));artwork.post(()->{artwork.getLayoutParams().height=artwork.getWidth();artwork.requestLayout();});
-                    TextView placeholder=text(item.hasChildren?"♫":"♪",30,0xff1db954,true);placeholder.setGravity(Gravity.CENTER);artwork.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
-                    ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);artwork.addView(image,new FrameLayout.LayoutParams(-1,-1));spotifyRemote.image(item,bitmap->runOnUiThread(()->{if(remoteVisible(token)&&bitmap!=null){image.setImageBitmap(bitmap);placeholder.setVisibility(View.GONE);}}));
-                    TextView name=text(item.title==null?"Spotify":item.title,14,WHITE,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(name,new LinearLayout.LayoutParams(-1,d(38)));
-                    TextView sub=text(item.subtitle==null?"":item.subtitle,11,MUTED,false);sub.setMaxLines(1);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(sub);
-                    if(item.hasChildren){tile.setOnClickListener(v->{remotePath.add(entry);renderRemoteLibrary();});if(item.playable)tile.addView(button("▶",()->playRemoteItem(entry)),new LinearLayout.LayoutParams(-1,d(32)));}
-                    else if(item.playable)tile.setOnClickListener(v->playRemoteItem(entry));
-                    cell++;continue;
-                }
-                LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(d(4),d(4),d(4),d(4));
-                ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackground(bg(0xff16372c,6));line.addView(image,new LinearLayout.LayoutParams(d(48),d(48)));spotifyRemote.image(item,bitmap->runOnUiThread(()->{if(remoteVisible(token))image.setImageBitmap(bitmap);}));gap(line,10);
-                LinearLayout labels=col();TextView name=text(item.title==null?"Spotify":item.title,15,WHITE,true);name.setMaxLines(2);labels.addView(name);TextView subtitle=text(item.subtitle==null?"":item.subtitle,12,MUTED,false);subtitle.setMaxLines(1);labels.addView(subtitle);line.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-                if(item.playable)line.addView(button("▶",()->playRemoteItem(item)),new LinearLayout.LayoutParams(d(44),d(40)));
-                if(item.hasChildren){line.setOnClickListener(v->{remotePath.add(item);renderRemoteLibrary();});line.addView(button("›",()->{remotePath.add(item);renderRemoteLibrary();}),new LinearLayout.LayoutParams(d(42),d(40)));}
-                else if(item.playable)line.setOnClickListener(v->playRemoteItem(item));
-                list.addView(line,new LinearLayout.LayoutParams(-1,d(60)));
+                if(item==null)continue;final com.spotify.protocol.types.ListItem entry=item;
+                LinearLayout tile=row();tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(d(7),d(5),d(7),d(5));tile.setBackground(bg(dayMode?0xffe1e4e7:0xff202226,8));
+                FrameLayout artwork=new FrameLayout(this);artwork.setBackground(bg(dayMode?0xffd0e7dc:0xff16372c,7));artwork.setClipToOutline(true);int artSize=d(grid?56:48);tile.addView(artwork,new LinearLayout.LayoutParams(artSize,artSize));
+                TextView placeholder=text(item.hasChildren?"▦":"♫",24,0xff1db954,true);placeholder.setGravity(Gravity.CENTER);artwork.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
+                if(item.imageUri!=null){ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);artwork.addView(image,new FrameLayout.LayoutParams(-1,-1));spotifyRemote.image(item,bitmap->runOnUiThread(()->{if(remoteVisible(token)&&bitmap!=null&&image.isAttachedToWindow()){image.setImageBitmap(bitmap);placeholder.setVisibility(View.GONE);}}));}
+                gap(tile,9);LinearLayout labels=col();String label=remoteHeading(item.title);TextView name=text(label,grid?16:15,WHITE,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(name);
+                String sub=item.subtitle==null||item.subtitle.isEmpty()?(item.hasChildren?"Przeglądaj":item.playable?"Odtwórz":""):item.subtitle;if(!sub.isEmpty()){TextView subtitle=text(sub,11,MUTED,false);subtitle.setMaxLines(1);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(subtitle);}tile.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                if(item.playable){TextView playButton=button("▶",()->playRemoteItem(entry));playButton.setBackground(bg(0xff1db954,30));playButton.setTextColor(Color.WHITE);playButton.setContentDescription("Odtwórz "+label);tile.addView(playButton,new LinearLayout.LayoutParams(d(38),d(38)));}
+                if(item.hasChildren){tile.setOnClickListener(v->{remotePath.add(entry);renderRemoteLibrary();});TextView arrow=text("›",24,MUTED,false);arrow.setGravity(Gravity.CENTER);tile.addView(arrow,new LinearLayout.LayoutParams(d(24),d(38)));}
+                else if(item.playable)tile.setOnClickListener(v->playRemoteItem(entry));
+                if(grid){if(cell%columns==0){tileRow=row();tileRow.setWeightSum(columns);list.addView(tileRow,new LinearLayout.LayoutParams(-1,-2));}LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(74),1);lp.setMargins(d(3),d(3),d(3),d(3));tileRow.addView(tile,lp);cell++;}
+                else{LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,d(62));lp.bottomMargin=d(4);list.addView(tile,lp);}
             }
             int next=offset+result.items.length;if(parent!=null&&next<result.total){TextView more=button("Wczytaj więcej",()->loadRemotePage(parent,next,list,token));more.setOnClickListener(v->{list.removeView(more);loadRemotePage(parent,next,list,token);});list.addView(more);}
         }),error->runOnUiThread(()->{if(remoteVisible(token)){state.setText("Spotify: "+error);list.addView(button("Ponów",this::renderRemoteLibrary));}}));
     }
+    private String remoteHeading(String title){if(title==null||title.trim().isEmpty())return "Spotify";switch(title.toLowerCase(Locale.ROOT)){case "good evening":return "Dobry wieczór";case "good morning":return "Dzień dobry";case "jump back in":return "Wróć do słuchania";case "your top mixes":return "Twoje najlepsze miksy";case "recommended stations":return "Polecane stacje";default:return title;}}
     private void playRemoteItem(com.spotify.protocol.types.ListItem item){spotifyRemote.play(item,()->{},e->{if(item.uri!=null&&item.uri.startsWith("spotify:"))spotifyRemote.playUri(item.uri,()->{},this::spotifyMessage);else spotifyMessage(e);});}
     private void openSpotify(String uri){String[] parts=uri.split(":");if(parts.length!=3||!parts[2].matches("[A-Za-z0-9]+"))return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(uri)));}catch(Exception e){startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://open.spotify.com/"+parts[1]+"/"+parts[2])));}}
     private void loadSpotifyImage(ImageView target,String url){if(!url.startsWith("https://i.scdn.co/")&&!url.startsWith("https://image-cdn-ak.spotifycdn.com/")&&!url.startsWith("https://mosaic.scdn.co/"))return;Bitmap hit=artworkCache.get(url);if(hit!=null){target.setImageBitmap(hit);return;}final int generation=libraryRequest;artworkExecutor.execute(()->{if(generation!=libraryRequest||isDestroyed())return;try{java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(8000);try(java.io.InputStream in=c.getInputStream()){android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=2;Bitmap art=android.graphics.BitmapFactory.decodeStream(in,null,opts);if(art!=null){artworkCache.put(url,art);runOnUiThread(()->{if(!isDestroyed()&&generation==libraryRequest&&target.isAttachedToWindow())target.setImageBitmap(art);});}}finally{c.disconnect();}}catch(Exception ignored){}});}

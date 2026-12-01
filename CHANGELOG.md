@@ -1,5 +1,12 @@
 # H3LM Car
 
+## 0.9.11 — Compact music browsing and dashboard switch
+
+- Move the dashboard layout switch into the media card header, using a compact icon while preserving the original player layout.
+- Rework Spotify recommendations into compact two-column cards with square thumbnails, visible names and clear play/browse actions. Avoid oversized placeholders; translate known category names and retain the mini-player.
+- Reduce library artwork size without losing labels and existing playback behavior.
+
+
 ## 0.9.10 — Sport garage and reorganized settings
 
 - Sport vehicle profile: enlarged car artwork, 2×2 editable parameter cards and accent lighting.

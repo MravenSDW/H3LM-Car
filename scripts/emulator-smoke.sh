@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=20' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=21' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -27,6 +27,13 @@ adb exec-out screencap -p > emulator-results/dashboard.png
 adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/dashboard.xml
 grep -q 'com.h3lm.car' emulator-results/dashboard.xml
+python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+nodes=[n for n in ET.parse('emulator-results/dashboard.xml').iter('node') if n.get('content-desc')=='⇄ Zmień układ']
+assert len(nodes)==1, 'Expected one dashboard layout switch'
+x1,y1,x2,y2=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
+assert y1>60, 'Layout switch must be inside the media card'
+PY
 adb shell input tap 240 86
 sleep 2
 adb exec-out screencap -p > emulator-results/place-search.png
