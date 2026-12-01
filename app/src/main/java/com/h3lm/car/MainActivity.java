@@ -243,6 +243,18 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout card=col();card.setPadding(d(8),d(5),d(8),d(5));card.setGravity(Gravity.CENTER);card.setBackground(outline(CARD,6,BORDER));card.addView(text(label,11,RED,true));value.setGravity(Gravity.CENTER);card.addView(value);if(action!=null)card.setOnClickListener(v->action.run());return card;
     }
     private View carWidget(){LinearLayout card=col();card.setPadding(d(8),d(6),d(8),d(6));card.setBackground(outline(CARD,6,BORDER));card.addView(text("MÓJ POJAZD",12,RED,true));ImageView img=new VehicleArt(this,prefs.getString("registration",""));card.addView(img,new LinearLayout.LayoutParams(-1,0,1));card.addView(text(prefs.getString("car","Škoda Octavia III Combi"),13,WHITE,true));card.setOnClickListener(v->show("Garaż"));return card;}
+    private View shortcutsWidget(){
+        LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(d(8),d(4),d(8),d(4));card.setBackground(premium(BORDER,false));
+        TextView heading=text("SKRÓTY",11,RED,true);card.addView(heading,new LinearLayout.LayoutParams(d(64),-2));gap(card,4);
+        HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(false);LinearLayout items=row();items.setGravity(Gravity.CENTER_VERTICAL);scroll.addView(items,new FrameLayout.LayoutParams(-2,-1));card.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+        TextView manage=button("+",()->show("Aplikacje"));manage.setPadding(0,0,0,0);manage.setTextSize(20*uiScale());manage.setContentDescription("Zarządzaj skrótami");card.addView(manage,new LinearLayout.LayoutParams(d(36),d(36)));
+        Set<String> favorites=new HashSet<>(prefs.getStringSet("favorites",Collections.emptySet()));favorites.removeAll(prefs.getStringSet("hiddenApps",Collections.emptySet()));
+        if(favorites.isEmpty()){TextView empty=text("Dodaj ulubione aplikacje",12,MUTED,false);empty.setOnClickListener(v->show("Aplikacje"));items.addView(empty);return card;}
+        TextView loading=text("Ładowanie skrótów…",12,MUTED,false);items.addView(loading);List<AppEntry> cached=new ArrayList<>(appCatalog);int pixels=Math.min(192,Math.max(64,d(140)));
+        appExecutor.execute(()->{ArrayList<AppEntry> entries=new ArrayList<>();ArrayList<Bitmap> bitmaps=new ArrayList<>();PackageManager pm=getPackageManager();for(String pkg:favorites){if(Thread.currentThread().isInterrupted())return;try{AppEntry found=null;for(AppEntry e:cached)if(e.pkg.equals(pkg)){found=e;break;}if(found==null){List<ResolveInfo> matches=pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg),0);if(matches.isEmpty())continue;ResolveInfo info=matches.get(0);CharSequence label=info.loadLabel(pm);found=new AppEntry(info,label==null?pkg:label.toString());}entries.add(found);}catch(RuntimeException ignored){}}entries.sort(Comparator.comparing(e->e.search));for(AppEntry e:entries){if(Thread.currentThread().isInterrupted())return;bitmaps.add(loadAppIcon(e,pixels));}
+            runOnUiThread(()->{if(isDestroyed()||!page.equals("Start")||!card.isAttachedToWindow())return;items.removeAllViews();if(entries.isEmpty()){TextView empty=text("Brak dostępnych skrótów",12,MUTED,false);empty.setOnClickListener(v->show("Aplikacje"));items.addView(empty);return;}for(int index=0;index<entries.size();index++){AppEntry e=entries.get(index);LinearLayout shortcut=row();shortcut.setGravity(Gravity.CENTER_VERTICAL);shortcut.setPadding(d(5),0,d(5),0);shortcut.setBackground(outline(CARD,7,BORDER));shortcut.setContentDescription("Skrót: "+e.label);shortcut.setOnClickListener(v->launchPackage(e.pkg));ImageView icon=new ImageView(this);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);Bitmap bitmap=bitmaps.get(index);if(bitmap!=null)icon.setImageBitmap(bitmap);else icon.setImageResource(android.R.drawable.sym_def_app_icon);shortcut.addView(icon,new LinearLayout.LayoutParams(d(32),d(32)));gap(shortcut,6);TextView label=text(e.label,12,WHITE,true);label.setSingleLine();label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setMaxWidth(d(100));shortcut.addView(label,new LinearLayout.LayoutParams(-2,-2));items.addView(shortcut,new LinearLayout.LayoutParams(-2,d(38)));gap(items,6);}});
+        });return card;
+    }
     private View widgetView(String key){
         switch(key){
             case "mapWidget":return page.equals("Start")&&dashboardMusic&&widget("mediaWidget")?miniNavigationCard():mapFrame;
@@ -252,7 +264,8 @@ public class MainActivity extends Activity implements LocationListener {
             case "clockWidget":dashClock=text(clock.getText().toString(),22,WHITE,true);return extraWidget("ZEGAR",dashClock,null);
             case "weatherWidget":dashWeather=text(weather.length()==0?"Pogoda wyłączona":weather.getText().toString(),15,WHITE,true);return extraWidget("POGODA",dashWeather,()->{settingsCategory="System";show("System");});
             case "tripWidget":dashTrip=text(tripText(),14,WHITE,true);return extraWidget("PODRÓŻ",dashTrip,()->show("Garaż"));
-            default:return extraWidget("SKRÓTY",text("Ulubione aplikacje",14,WHITE,true),()->show("Aplikacje"));
+            case "appsWidget":return shortcutsWidget();
+            default:return extraWidget("DASHBOARD",text("Widżet niedostępny",14,WHITE,true),null);
         }
     }
     private void toggleDashboard(){dashboardMusic=!dashboardMusic;prefs.edit().putBoolean("dashboardMusicFocus",dashboardMusic).apply();show("Start");}
@@ -295,7 +308,7 @@ public class MainActivity extends Activity implements LocationListener {
         dash.setOrientation(LinearLayout.VERTICAL);LinearLayout main=row();weighted(dash,main,1);
         weighted(main,widgetView(primary),enabled.isEmpty()?100:ratio);
         if(!enabled.isEmpty()){gap(main,7);right.setPadding(0,0,0,0);weighted(main,right,100-ratio);for(int i=0;i<enabled.size();i++){weighted(right,widgetView(enabled.get(i)),1);if(i+1<enabled.size())gap(right,5);}}
-        if(!small.isEmpty()){gap(dash,6);LinearLayout strip=row();dash.addView(strip,new LinearLayout.LayoutParams(-1,d(62)));for(int i=0;i<small.size();i++){weighted(strip,widgetView(small.get(i)),1);if(i+1<small.size())gap(strip,5);}}
+        if(!small.isEmpty()){gap(dash,5);LinearLayout strip=row();dash.addView(strip,new LinearLayout.LayoutParams(-1,d(small.size()==1&&small.contains("appsWidget")?48:small.contains("appsWidget")?56:62)));for(int i=0;i<small.size();i++){String key=small.get(i);weighted(strip,widgetView(key),key.equals("appsWidget")?Math.max(2,small.size()):1);if(i+1<small.size())gap(strip,5);}}
     }
     private void show(String name){
         if(!name.equals("Muzyka")){libraryRequest++;libraryTrackRows.clear();selectionSignature="";}
@@ -316,12 +329,12 @@ public class MainActivity extends Activity implements LocationListener {
         title.setTextSize((largeMedia?29:17)*uiScale());artist.setTextSize((largeMedia?18:13)*uiScale());elapsed.setTextSize((largeMedia?12:10)*uiScale());duration.setTextSize((largeMedia?12:10)*uiScale());
         sources.setVisibility(View.GONE);sourceHeader.setVisibility(fullMedia?View.GONE:View.VISIBLE);sourceLabel.setVisibility(fullMedia?View.GONE:View.VISIBLE);
         shuffle.setVisibility(fullMedia?View.VISIBLE:View.GONE);repeat.setVisibility(fullMedia?View.VISIBLE:View.GONE);queueButton.setVisibility(fullMedia&&!queueOpen?View.VISIBLE:View.GONE);
-        for(int i=0;i<controls.getChildCount();i++){View v=controls.getChildAt(i);boolean main=v==play;int size=d(largeMedia?(main?72:44):(main?38:30));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(size,size);lp.setMargins(d(largeMedia?8:3),0,d(largeMedia?8:3),0);v.setLayoutParams(lp);}
+        boolean compactDashboard=largeMedia&&!fullMedia&&widget("appsWidget");for(int i=0;i<controls.getChildCount();i++){View v=controls.getChildAt(i);boolean main=v==play;int size=d(largeMedia?(main?(compactDashboard?60:72):44):(main?38:30));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(size,size);lp.setMargins(d(largeMedia?8:3),0,d(largeMedia?8:3),0);v.setLayoutParams(lp);}
         miniPlayer.setVisibility(fullMedia&&musicTab!=0?View.VISIBLE:View.GONE);musicTabs.setVisibility(fullMedia?View.VISIBLE:View.GONE);favoriteButton.setVisibility(fullMedia?View.VISIBLE:View.GONE);
         if(largeMedia){
             mediaCard.setPadding(d(14),d(10),d(14),d(10));metadata.setPadding(0,d(14),0,d(12));metadata.setGravity(Gravity.CENTER_VERTICAL);
             metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));metadata.addView(sourcePicker,new LinearLayout.LayoutParams(d(100),d(30)));gap(metadata,8);metadata.addView(titleRow);gap(metadata,3);metadata.addView(artist);metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
-            detach(progress);detach(timesRow);mediaCard.addView(progress,new LinearLayout.LayoutParams(-1,d(24)));mediaCard.addView(timesRow);mediaCard.addView(controls,new LinearLayout.LayoutParams(-1,d(78)));metadata.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
+            detach(progress);detach(timesRow);mediaCard.addView(progress,new LinearLayout.LayoutParams(-1,d(24)));mediaCard.addView(timesRow);mediaCard.addView(controls,new LinearLayout.LayoutParams(-1,d(compactDashboard?64:78)));
             applyAlbumAmbient(false);if(fullMedia)renderMusicTabs();else{mediaBody.setVisibility(View.VISIBLE);musicLibrary.setVisibility(View.GONE);progress.setVisibility(View.VISIBLE);timesRow.setVisibility(View.VISIBLE);controls.setVisibility(View.VISIBLE);}
         }else{
             mediaBody.setVisibility(View.VISIBLE);musicLibrary.setVisibility(View.GONE);progress.setVisibility(View.VISIBLE);timesRow.setVisibility(View.VISIBLE);controls.setVisibility(View.VISIBLE);mediaCard.setPadding(d(10),d(6),d(10),d(6));metadata.setPadding(0,0,0,0);metadata.setGravity(Gravity.CENTER_VERTICAL);metadata.addView(titleRow);metadata.addView(artist);metadata.addView(progress,new LinearLayout.LayoutParams(-1,d(20)));metadata.addView(timesRow);
