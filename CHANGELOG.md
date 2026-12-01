@@ -1,5 +1,10 @@
 # H3LM Car
 
+## 0.9.10 — Work in progress
+
+- Add a passive CAN vehicle-interface diagnostic that identifies visible HCN/CarInfo and FYT/SYU applications or Android Automotive capability. It does not claim that telemetry is connected, send commands, use root or simulate data. Native CarInfo can be opened when available.
+
+
 ## 0.9.9 — Independent GPS speed and road-limit diagnostics
 
 - Use direct GPS speed when available; derive only a clearly marked, short-lived estimate from accurate consecutive positions when speed is missing. Suppress estimated overspeed alerts.
