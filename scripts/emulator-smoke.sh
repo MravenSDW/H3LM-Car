@@ -61,7 +61,7 @@ import re,sys,xml.etree.ElementTree as ET
 for n in ET.parse('/tmp/h3lm-ui.xml').iter('node'):
     if (n.get('text') or '').casefold()==sys.argv[1].casefold() or (n.get('content-desc') or '').casefold()==sys.argv[1].casefold():
         x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
-        if sys.argv[2]=="body" and (x1+x2)//2<130: continue
+        if sys.argv[2]=="body" and ((x1+x2)//2<130 or n.get("clickable")!="true"): continue
         print((x1+x2)//2,(y1+y2)//2);break
 else: sys.exit(1)
 PY
@@ -133,6 +133,8 @@ for category in "Ogólne" "Wygląd" "Dashboard" "Multimedia" "Nawigacja" "System
   adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
   adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-category.xml >/dev/null
   grep -q '‹' /tmp/h3lm-category.xml || { echo "Category did not open: $category"; exit 1; }
+  case "$category" in Ogólne) expected="Centrum połączeń";; Wygląd) expected="Motywy i tryb ekranu";; Dashboard) expected="Układy i widżety";; Multimedia) expected="Konto i odtwarzanie";; Nawigacja) expected="Mapa i lokalizacja";; System) expected="Wydajność i diagnostyka";; esac
+  grep -q "$expected" /tmp/h3lm-category.xml || { echo "Wrong contents: $category"; exit 1; }
 done
 adb shell input tap 55 212
 sleep 2
@@ -160,7 +162,7 @@ grep -q 'Harmonogram serwisowy' emulator-results/service-sport.xml
 tap_text "Olej silnikowy + filtr"
 adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/service-edit.xml
-grep -q 'Interwał' emulator-results/service-edit.xml
+grep -q 'Data ostatniego serwisu' emulator-results/service-edit.xml
 adb shell input keyevent 4
 adb exec-out screencap -p > emulator-results/service-sport.png
 adb logcat -d -s AndroidRuntime:E > emulator-results/android-runtime.txt
