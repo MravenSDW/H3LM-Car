@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p emulator-results
-adb shell wm size 1536x720
+if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "28" ]]; then
+  adb shell wm size 720x1536
+else
+  adb shell wm size 1536x720
+fi
 adb shell wm density 180
 adb shell settings put secure immersive_mode_confirmations confirmed
 if [[ -f previous/app-debug.apk ]]; then
@@ -18,7 +22,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=28' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=29' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
