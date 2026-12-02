@@ -24,7 +24,7 @@ final class SpotifyLibrary {
     private static volatile String access="", refresh="", client="";
     private static volatile long expires;
     private static Context context;
-    private static boolean restored;
+    private static boolean restored;private static final java.util.concurrent.atomic.AtomicBoolean authorizing=new java.util.concurrent.atomic.AtomicBoolean();
     private static final String KEY_ALIAS="h3lm_spotify_session_v1";
     private static final java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor();
     static boolean connected(){return !access.isEmpty()||!refresh.isEmpty();}
@@ -36,13 +36,14 @@ final class SpotifyLibrary {
     static void connect(Activity activity,String id,java.util.function.Consumer<String> result){
         restore(activity);
         if(!id.matches("[a-fA-F0-9]{32}")){result.accept("Nieprawidłowy Client ID.");return;}
+        if(!authorizing.compareAndSet(false,true)){result.accept("Autoryzacja już trwa. Wróć do otwartej strony Spotify.");return;}
         io.execute(()->{try(ServerSocket server=new ServerSocket()){server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),8765));server.setSoTimeout(120000);
             String verifier=random(),state=random(),challenge=Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)),Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);
-            Uri url=Uri.parse("https://accounts.spotify.com/authorize").buildUpon().appendQueryParameter("client_id",id).appendQueryParameter("response_type","code").appendQueryParameter("redirect_uri",REDIRECT).appendQueryParameter("code_challenge_method","S256").appendQueryParameter("code_challenge",challenge).appendQueryParameter("state",state).appendQueryParameter("show_dialog","true").appendQueryParameter("scope","app-remote-control user-library-read playlist-read-private playlist-read-collaborative user-modify-playback-state user-read-playback-state user-read-currently-playing").build();
+            Uri url=Uri.parse("https://accounts.spotify.com/authorize").buildUpon().appendQueryParameter("client_id",id).appendQueryParameter("response_type","code").appendQueryParameter("redirect_uri",REDIRECT).appendQueryParameter("code_challenge_method","S256").appendQueryParameter("code_challenge",challenge).appendQueryParameter("state",state).appendQueryParameter("scope","app-remote-control user-library-read playlist-read-private playlist-read-collaborative user-modify-playback-state user-read-playback-state user-read-currently-playing").build();
             activity.runOnUiThread(()->{try{activity.startActivity(new Intent(Intent.ACTION_VIEW,url));}catch(Exception e){result.accept("Brak przeglądarki.");}});
             String code=null;long end=System.currentTimeMillis()+120000;while(System.currentTimeMillis()<end&&code==null){server.setSoTimeout((int)Math.max(1,end-System.currentTimeMillis()));try(Socket socket=server.accept()){socket.setSoTimeout(5000);BufferedReader in=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.US_ASCII));String first=in.readLine();if(first==null||first.length()>8192)continue;String[] parts=first.split(" ");Uri uri=parts.length>=2?Uri.parse(parts[1]):null;boolean valid=uri!=null&&"/callback".equals(uri.getPath())&&state.equals(uri.getQueryParameter("state"));if(valid)code=uri.getQueryParameter("code");String body=code!=null?"Spotify authorization received. Return to H3LM.":"Authorization not accepted.";socket.getOutputStream().write(("HTTP/1.1 "+(code!=null?"200 OK":"400 Bad Request")+"\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: "+body.getBytes(StandardCharsets.UTF_8).length+"\r\nConnection: close\r\n\r\n"+body).getBytes(StandardCharsets.UTF_8));if(valid&&code==null)throw new IOException("Odmowa autoryzacji");}}
             if(code==null)throw new IOException("Brak odpowiedzi");JSONObject tokens=token("grant_type=authorization_code&client_id="+enc(id)+"&code="+enc(code)+"&redirect_uri="+enc(REDIRECT)+"&code_verifier="+enc(verifier));synchronized(SpotifyLibrary.class){client=id;refresh="";save(tokens);}activity.runOnUiThread(()->result.accept("Spotify połączone."));
-        }catch(Exception e){activity.runOnUiThread(()->result.accept("Nie udało się połączyć Spotify. Sprawdź Client ID, adres przekierowania i dostęp konta."));}});
+        }catch(Exception e){String msg=e instanceof java.net.SocketTimeoutException?"Spotify: brak odpowiedzi przeglądarki (120 s).":e instanceof ApiError?"Spotify Web API: HTTP "+((ApiError)e).status:"Spotify: "+e.getClass().getSimpleName()+". Sprawdź Client ID i przekierowanie.";activity.runOnUiThread(()->result.accept(msg));}finally{authorizing.set(false);}});
     }
     private static String random(){byte[] b=new byte[32];new SecureRandom().nextBytes(b);return Base64.encodeToString(b,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
     private static String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}

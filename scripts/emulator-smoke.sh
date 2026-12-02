@@ -18,7 +18,7 @@ if [[ -f previous/app-debug.apk ]]; then
   grep -q 'name="theme" value="2"' emulator-results/upgrade-prefs.xml
   grep -q 'Upgrade test profile' emulator-results/upgrade-prefs.xml
   grep -q 'name="odometer" value="12345"' emulator-results/upgrade-prefs.xml
-  adb shell dumpsys package com.h3lm.car | grep 'versionCode=26' > emulator-results/upgrade-version.txt
+  adb shell dumpsys package com.h3lm.car | grep 'versionCode=27' > emulator-results/upgrade-version.txt
 fi
 adb shell am start -W -n com.h3lm.car/.MainActivity
 sleep 6
@@ -167,18 +167,18 @@ tap_text "Odtwarzacz"
 adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
 adb pull /sdcard/h3lm-ui.xml emulator-results/spotify-player.xml >/dev/null
 grep -q "Dodaj do ulubionych H3LM" emulator-results/spotify-player.xml
-for tab in "Biblioteka" "Ulubione" "Ulubione H3LM" "Dla Ciebie"; do
+for tab in "Offline" "Ulubione" "Ulubione H3LM" "Dla Ciebie"; do
   tap_text "$tab"
   adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
   adb pull /sdcard/h3lm-ui.xml /tmp/h3lm-spotify-tab.xml >/dev/null
   case "$tab" in
-    Biblioteka) expected="Twoje playlisty";;
+    Offline) expected="Offline · Spotify";;
     Ulubione) expected="Polubione utwory · Spotify";;
     "Ulubione H3LM") expected="Ulubione zapisane w H3LM";;
     "Dla Ciebie") expected="Dla Ciebie · Spotify";;
   esac
   grep -q "$expected" /tmp/h3lm-spotify-tab.xml
-  if [ "$tab" = "Biblioteka" ]; then
+  if [ "$tab" = "Offline" ]; then
     grep -q "+ Playlista" /tmp/h3lm-spotify-tab.xml
     tap_text "+ Playlista"
     adb shell uiautomator dump /sdcard/h3lm-ui.xml >/dev/null
