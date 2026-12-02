@@ -94,6 +94,10 @@ jobs:
         run: |
           rm -f -- "$RUNNER_TEMP/h3lm-signing.p12" "$RUNNER_TEMP/h3lm-signing.cer"
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34, 36]
     needs: build
     if: needs.build.outputs.can_sign == 'true'
     runs-on: ubuntu-latest
@@ -121,10 +125,10 @@ jobs:
           EOF
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Android 14 emulator smoke test
+      - name: Android API ${{ matrix.api }} emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2.34.0
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
@@ -133,6 +137,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: H3LM-emulator-results
+          name: H3LM-emulator-results-${{ matrix.api }}
           path: emulator-results/
 
