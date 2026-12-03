@@ -9,12 +9,15 @@ import org.maplibre.android.geometry.LatLng;
 
 final class OnlineData {
     private OnlineData() {}
-    static JSONObject get(String url) throws Exception {
+    static JSONObject get(String url) throws Exception {return request(url,null,12000);}
+    static JSONObject postForm(String url,String form) throws Exception {return request(url,form,25000);}
+    private static JSONObject request(String url,String form,int timeout) throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
-        c.setConnectTimeout(8000); c.setReadTimeout(12000);
+        c.setConnectTimeout(8000); c.setReadTimeout(timeout);
         c.setRequestProperty("User-Agent","H3LM-Car/0.2 (personal Android launcher)");
         try {
-            if(c.getResponseCode()!=200) throw new IOException("HTTP "+c.getResponseCode());
+            if(form!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");byte[] bytes=form.getBytes(java.nio.charset.StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}}
+            int status=c.getResponseCode();if(status!=200) throw new IOException("HTTP "+status);
             try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192]; int n;
                 while((n=in.read(buf))!=-1){out.write(buf,0,n);if(out.size()>5_000_000)throw new IOException("Response too large");}

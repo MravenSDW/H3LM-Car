@@ -9,8 +9,8 @@ import java.util.Locale;
 final class SpeedLimit {
     private static final double R=111320;
     static JSONObject fetch(Location p) throws Exception {
-        String q=String.format(Locale.US,"[out:json][timeout:15];way(around:500,%.5f,%.5f)[highway];out tags geom;",p.getLatitude(),p.getLongitude());
-        return OnlineData.get("https://overpass-api.de/api/interpreter?data="+URLEncoder.encode(q,"UTF-8"));
+        String q=String.format(Locale.US,"[out:json][timeout:20];way(around:350,%.5f,%.5f)[highway];out tags geom;",p.getLatitude(),p.getLongitude());
+        JSONObject result=OnlineData.postForm("https://overpass-api.de/api/interpreter","data="+URLEncoder.encode(q,"UTF-8"));if(result.has("remark")||result.optJSONArray("elements")==null)throw new java.io.IOException("niepełna odpowiedź Overpass");return result;
     }
     static int match(JSONObject data,Location p){
         if(data==null||!p.hasAccuracy()||p.getAccuracy()>25)return -1;
